@@ -1,7 +1,7 @@
 -- ============================================================================
 -- 食品抽驗不合格與違規公告分析系統｜資料庫 Schema（標準版）
 -- 設計者：Leo（資料庫設計主責）
--- 設計基準：2026-12-16 雙北實測資料（189 筆公告、12 標準欄位），預留食藥署 API 擴充
+-- 設計基準：2026-12-16 三來源實測資料（食藥署 TFDA + 臺北市 + 新北市，12 標準欄位）
 -- 相容性：標準 SQL（可直接於 SQLite 3 / MySQL 8 / PostgreSQL 執行）
 -- ============================================================================
 
@@ -47,26 +47,26 @@ CREATE TABLE IF NOT EXISTS food_safety_cases (
     attachment_url    TEXT,                              -- 官方附件網址（無附件則為 NULL）
     collected_at      DATETIME     NOT NULL,             -- 資料蒐集時間（YYYY-MM-DD HH:MM:SS）
     FOREIGN KEY (batch_id)    REFERENCES crawl_batches(batch_id),
-    FOREIGN KEY (source_code) REFERENCES data_sources(source_code),
-    UNIQUE (source_url, title)
+    FOREIGN KEY (source_code) REFERENCES data_sources(source_code)
 );
 
--- 4. 抽驗產品違規明細子表（1 篇公告對應 0～N 件不合格產品／檢驗細項）
---    保留未來 25 欄擴充與精準統計「不合格產品件數」之能力
+-- 4. 抽驗產品違規明細子表（1 篇公告或 1 件邊境通報對應 0～N 筆不合格產品／檢驗細項）
+--    保留未來 25 欄擴充與精準統計「不合格產品件數」與「原產地」之能力
 CREATE TABLE IF NOT EXISTS inspection_details (
     detail_id         INTEGER      PRIMARY KEY AUTOINCREMENT, -- 明細流水號
     case_id           VARCHAR(50)  NOT NULL,             -- 關聯主表 food_safety_cases.case_id
     sample_no         VARCHAR(30),                       -- 原始表單序號
     product_name      VARCHAR(255) NOT NULL,             -- 抽驗食品品名
-    retailer_name     VARCHAR(255),                      -- 抽驗業者名稱
+    origin            VARCHAR(100),                      -- 食品原產地／出口國（例：日本、中國大陸；國內未列則 NULL）
+    retailer_name     VARCHAR(255),                      -- 抽驗業者或進口商名稱
     retailer_district VARCHAR(50),                       -- 抽驗業者行政區
-    retailer_address  VARCHAR(500),                      -- 抽驗業者地址
-    supplier_name     VARCHAR(255),                      -- 供應商／製造商名稱
+    retailer_address  VARCHAR(500),                      -- 抽驗業者或進口商地址
+    supplier_name     VARCHAR(255),                      -- 供應商／製造廠或出口商名稱
     supplier_region   VARCHAR(50),                       -- 來源縣市
     supplier_address  VARCHAR(500),                      -- 來源地址
-    inspection_item   VARCHAR(255),                      -- 不合格檢驗項目（例：剋安勃、環己基磺醯胺酸鹽）
-    detected_value    VARCHAR(100),                      -- 檢出值（保留文字型態以相容單位如 0.02 ppm、檢出）
-    legal_limit       VARCHAR(100),                      -- 法規限量標準（原始未提供時為 NULL）
+    inspection_item   VARCHAR(255),                      -- 不合格檢驗項目（例：剋安勃、農藥殘留）
+    detected_value    VARCHAR(100),                      -- 檢出值／詳細說明（保留文字型態相容單位）
+    legal_limit       VARCHAR(500),                      -- 法規限量標準（原始未提供時為 NULL）
     judgment          VARCHAR(50)  NOT NULL DEFAULT '不合格', -- 判定結果
     raw_line          TEXT         NOT NULL,             -- 對應清洗後原始明細列（供溯源核對）
     FOREIGN KEY (case_id) REFERENCES food_safety_cases(case_id)
@@ -82,4 +82,5 @@ CREATE INDEX IF NOT EXISTS idx_cases_viol_type  ON food_safety_cases(violation_t
 CREATE INDEX IF NOT EXISTS idx_cases_source     ON food_safety_cases(source_code);
 CREATE INDEX IF NOT EXISTS idx_details_case_id  ON inspection_details(case_id);
 CREATE INDEX IF NOT EXISTS idx_details_product  ON inspection_details(product_name);
+CREATE INDEX IF NOT EXISTS idx_details_origin   ON inspection_details(origin);
 CREATE INDEX IF NOT EXISTS idx_details_item     ON inspection_details(inspection_item);

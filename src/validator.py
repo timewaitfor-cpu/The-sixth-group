@@ -38,6 +38,7 @@ REQUIRED_NON_EMPTY = [
 VALID_AGENCY_REGION_PAIRS = {
     ("新北市政府衛生局", "新北市"),
     ("臺北市政府衛生局", "臺北市"),
+    ("衛生福利部食品藥物管理署", "全國(邊境查驗)"),
 }
 
 NON_FOOD_ONLY_RE = re.compile(r"藥品|化[妝粧]品|醫療器材|食藥[粧妝]")
@@ -146,13 +147,15 @@ def validate_records(
         except ValueError:
             failed_rules.append("R11_collected_at_format")
 
-        # R12
+        # R12: case_id must be globally unique; for article-based agencies (Taipei/NTPC), (source_url, title) must also be unique
+        is_api_source = "data.fda.gov.tw" in surl
         ut_key = (canonical_url_key(surl), title)
-        if cid in seen_ids or ut_key in seen_url_title:
+        if cid in seen_ids or (not is_api_source and ut_key in seen_url_title):
             failed_rules.append("R12_no_duplicate_key")
         else:
             seen_ids.add(cid)
-            seen_url_title.add(ut_key)
+            if not is_api_source:
+                seen_url_title.add(ut_key)
 
         # R13
         has_orphan_pipes = bool(re.search(r"(?:^|\n)\s*\|\s*\|", content))

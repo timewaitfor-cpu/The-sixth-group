@@ -37,17 +37,23 @@ AGENCY_MAP = {
     "台北市衛生局": "臺北市政府衛生局",
     "臺北市政府衛生局": "臺北市政府衛生局",
     "台北市政府衛生局": "臺北市政府衛生局",
+    "衛生福利部食品藥物管理署": "衛生福利部食品藥物管理署",
+    "食藥署": "衛生福利部食品藥物管理署",
+    "TFDA": "衛生福利部食品藥物管理署",
 }
 
 REGION_MAP = {
     "新北市": "新北市",
     "臺北市": "臺北市",
     "台北市": "臺北市",
+    "全國": "全國（邊境查驗）",
+    "全國（邊境查驗）": "全國（邊境查驗）",
 }
 
 ANNOUNCEMENT_TYPE_MAP = {
     "抽驗不合格": "食品抽驗不合格",
     "食品抽驗不合格": "食品抽驗不合格",
+    "不符合食品資訊": "食品抽驗不合格",
     "違規公告": "違規公告",
     "產品回收": "產品回收",
 }
@@ -232,20 +238,47 @@ def normalize_date(value: object) -> str:
 
 
 def normalize_collected_at(value: object, fallback: str = "") -> str:
-    """Normalize collected_at to YYYY-MM-DD HH:MM:SS."""
+    """Normalize collected_at (including ISO-8601 with timezone) to YYYY-MM-DD HH:MM:SS."""
     s = normalize_text(value)
-    for fmt in (
-        "%Y-%m-%d %H:%M:%S",
-        "%Y/%m/%d %H:%M:%S",
-        "%Y-%m-%d %H:%M",
-        "%Y/%m/%d %H:%M",
-        "%Y-%m-%dT%H:%M:%S",
-    ):
-        try:
-            return datetime.strptime(s, fmt).strftime("%Y-%m-%d %H:%M:%S")
-        except ValueError:
-            continue
+    # Strip ISO timezone suffix like +08:00 or Z
+    s_no_tz = re.sub(r"(?:[+-]\d{2}:?\d{2}|Z)$", "", s).strip()
+    for candidate in (s, s_no_tz):
+        for fmt in (
+            "%Y-%m-%d %H:%M:%S",
+            "%Y/%m/%d %H:%M:%S",
+            "%Y-%m-%d %H:%M",
+            "%Y/%m/%d %H:%M",
+            "%Y-%m-%dT%H:%M:%S",
+        ):
+            try:
+                return datetime.strptime(candidate, fmt).strftime("%Y-%m-%d %H:%M:%S")
+            except ValueError:
+                continue
     return fallback or datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+
+def map_tfda_violation_type(raw_reason: str) -> str:
+    """Map TFDA border-inspection violation reasons into unified standard labels."""
+    s = normalize_text(raw_reason)
+    if not s:
+        return "其他違規"
+    mapping_rules = [
+        (r"農藥殘留", "農藥殘留"),
+        (r"重金屬", "重金屬"),
+        (r"非法定著色劑|蘇丹", "非法添加物"),
+        (r"防腐劑|甜味劑|漂白劑|抗氧化劑", "食品添加物"),
+        (r"真菌毒素", "真菌毒素"),
+        (r"污染物質及毒素", "污染物與毒素"),
+        (r"微生物", "微生物"),
+        (r"動物用藥", "動物用藥"),
+        (r"原子塵|放射能", "輻射殘留"),
+        (r"其他衛生項目", "其他衛生違規"),
+    ]
+    matched = []
+    for pat, label in mapping_rules:
+        if re.search(pat, s) and label not in matched:
+            matched.append(label)
+    return "、".join(matched) if matched else s
 
 
 def normalize_announcement_type(value: object) -> str:

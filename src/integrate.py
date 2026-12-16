@@ -28,9 +28,12 @@ from schema import (
     START_DATE,
     canonical_url_key,
     is_pass_or_advisory_announcement,
+    map_tfda_violation_type,
     normalize_case_id,
+    normalize_collected_at,
     normalize_date,
     normalize_record,
+    normalize_text,
 )
 from taipei_crawler import crawl_taipei
 from validator import save_validation_outputs, validate_records
@@ -176,12 +179,75 @@ def load_legacy_csv(csv_path: Path, batch_id: str) -> List[Dict[str, str]]:
     return out
 
 
+def load_tfda_csv(
+    csv_path: Path, batch_id: str, exclude_utensils: bool = True
+) -> List[Dict[str, str]]:
+    """Load Tom's TFDA CSV, standardize to 12-column schema, and optionally exclude non-food utensils."""
+    with csv_path.open(encoding="utf-8-sig", newline="") as f:
+        raw_rows = list(csv.DictReader(f))
+
+    out: List[Dict[str, str]] = []
+    excluded_utensils = 0
+
+    for r in raw_rows:
+        raw_reason = normalize_text(r.get("violation_type"))
+        if exclude_utensils and "容器具" in raw_reason:
+            excluded_utensils += 1
+            continue
+
+        origin = normalize_text(r.get("region"))
+        collected_std = normalize_collected_at(r.get("collected_at"))
+        # Derive TFDA batch_id from its collected_at timestamp if empty
+        tfda_batch = "B" + re.sub(r"[^0-9]", "", collected_std)[:14]
+        if not re.fullmatch(r"B[0-9]{14}", tfda_batch):
+            tfda_batch = batch_id
+
+        orig_hash = normalize_text(r.get("case_id"))
+        raw_content = normalize_text(r.get("content"))
+        # Preserve original country of origin inside content so no data is lost when region is standardized
+        content_lines = []
+        if origin and not raw_content.startswith("原產地："):
+            content_lines.append(f"原產地：{origin}")
+        if raw_content:
+            content_lines.append(raw_content)
+        if orig_hash:
+            content_lines.append(f"來源指紋：{orig_hash}")
+
+        std_rec = normalize_record(
+            {
+                "case_id": normalize_case_id("", fallback_seed=orig_hash or raw_content),
+                "batch_id": tfda_batch,
+                "agency": "衛生福利部食品藥物管理署",
+                "region": "全國（邊境查驗）",
+                "announcement_date": r.get("announcement_date"),
+                "announcement_type": "食品抽驗不合格",
+                "title": r.get("title"),
+                "violation_type": map_tfda_violation_type(raw_reason),
+                "content": "\n".join(content_lines),
+                "source_url": r.get("source_url"),
+                "attachment_url": r.get("attachment_url"),
+                "collected_at": collected_std,
+            },
+            default_batch=tfda_batch,
+        )
+        out.append(std_rec)
+
+    print(
+        f"TFDA loaded={len(out)} (excluded utensils={excluded_utensils}) from {csv_path}",
+        flush=True,
+    )
+    return out
+
+
 def deduplicate_records(records: List[Dict[str, str]]) -> List[Dict[str, str]]:
-    """Deduplicate records by (canonical source_url, title), keeping highest-quality fields."""
+    """Deduplicate article-based records by (canonical source_url, title) and API records by case_id."""
     merged: Dict[tuple, Dict[str, str]] = {}
 
     for rec in records:
-        key = (canonical_url_key(rec["source_url"]), rec["title"])
+        if "data.fda.gov.tw" in rec["source_url"]:
+            key = ("TFDA", rec["case_id"])
+        else:
+            key = (canonical_url_key(rec["source_url"]), rec["title"])
         if key not in merged:
             merged[key] = dict(rec)
             continue
@@ -247,6 +313,18 @@ def main() -> None:
         help="Optional path to legacy 12-column food_safety_cases.csv",
     )
     parser.add_argument(
+        "--tfda-csv",
+        type=Path,
+        default=None,
+        help="Optional path to Tom's TFDA 12-column CSV (tfda_2024_2026.csv)",
+    )
+    parser.add_argument(
+        "--exclude-utensils",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Exclude non-food utensils (容器具) from TFDA to match Taipei/NTPC scope (default: True)",
+    )
+    parser.add_argument(
         "--crawl-taipei",
         action=argparse.BooleanOptionalAction,
         default=True,
@@ -287,6 +365,15 @@ def main() -> None:
 
     if args.legacy_csv and args.legacy_csv.exists():
         all_records.extend(load_legacy_csv(args.legacy_csv, batch_id=batch_id))
+
+    if args.tfda_csv and args.tfda_csv.exists():
+        all_records.extend(
+            load_tfda_csv(
+                args.tfda_csv,
+                batch_id=batch_id,
+                exclude_utensils=args.exclude_utensils,
+            )
+        )
 
     if args.crawl_taipei:
         print("Crawling Taipei City Department of Health...", flush=True)

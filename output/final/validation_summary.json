@@ -1,46 +1,53 @@
 {
-  "total_records": 189,
-  "passed_records": 189,
+  "total_records": 2022,
+  "passed_records": 2022,
   "failed_records": 0,
   "pass_rate": 1.0,
   "by_region": {
     "臺北市": 116,
+    "全國(邊境查驗)": 1833,
     "新北市": 73
   },
   "by_announcement_type": {
-    "食品抽驗不合格": 111,
+    "食品抽驗不合格": 1944,
     "違規公告": 30,
     "產品回收": 48
   },
   "by_violation_type": {
     "動物用藥、農藥殘留": 2,
     "標示違規": 2,
-    "農藥殘留": 48,
+    "農藥殘留": 1167,
+    "非法添加物": 91,
+    "重金屬": 198,
+    "食品添加物": 300,
+    "食品添加物、污染物與毒素": 1,
     "真菌毒素、農藥殘留、食品添加物": 2,
     "動物用藥、真菌毒素、重金屬": 3,
-    "微生物": 5,
+    "污染物與毒素": 27,
+    "其他衛生違規": 47,
+    "微生物": 30,
     "動物用藥、重金屬、農藥殘留": 1,
-    "動物用藥": 3,
-    "食品添加物": 8,
+    "動物用藥": 27,
     "微生物、餐飲衛生缺失": 3,
     "餐飲衛生缺失": 16,
     "污染物（苯駢芘）": 20,
-    "農藥殘留、食品添加物": 5,
+    "農藥殘留、食品添加物": 7,
+    "真菌毒素": 32,
     "其他違規": 7,
     "微生物、食品添加物": 1,
-    "重金屬、農藥殘留": 3,
-    "真菌毒素": 1,
+    "重金屬、農藥殘留": 5,
     "產品預防性下架回收": 15,
-    "非法添加物": 29,
     "重金屬、標示違規": 1,
     "食品廣告違規": 3,
     "真菌毒素、食品添加物": 1,
     "微生物、真菌毒素、重金屬": 1,
     "食品添加物、標示違規": 1,
     "微生物、食品添加物、餐飲衛生缺失": 3,
+    "輻射殘留": 2,
     "重金屬、農藥殘留、餐飲衛生缺失": 1,
     "真菌毒素、重金屬、農藥殘留": 1,
     "微生物、真菌毒素、食品添加物": 2,
+    "真菌毒素、農藥殘留": 1,
     "動物用藥、微生物、真菌毒素": 1
   },
   "null_statistics": {
@@ -86,7 +93,7 @@
     },
     "attachment_url": {
       "empty_count": 79,
-      "empty_rate": 0.418
+      "empty_rate": 0.0391
     },
     "collected_at": {
       "empty_count": 0,
@@ -97,72 +104,72 @@
     "R01_case_id_format": {
       "description": "case_id 符合 ^C[0-9]+$",
       "failed": 0,
-      "passed": 189
+      "passed": 2022
     },
     "R02_batch_id_format": {
       "description": "batch_id 符合 ^B[0-9]{14}$",
       "failed": 0,
-      "passed": 189
+      "passed": 2022
     },
     "R03_required_fields": {
       "description": "必填 10 欄位不可為空",
       "failed": 0,
-      "passed": 189
+      "passed": 2022
     },
     "R04_field_lengths": {
       "description": "欄位長度未超出規範上限",
       "failed": 0,
-      "passed": 189
+      "passed": 2022
     },
     "R05_agency_region_match": {
       "description": "agency 為標準全稱且與 region 一致",
       "failed": 0,
-      "passed": 189
+      "passed": 2022
     },
     "R06_announcement_date_valid": {
       "description": "announcement_date 為有效 YYYY-MM-DD（2024-01-01 ~ 2026-12-31）",
       "failed": 0,
-      "passed": 189
+      "passed": 2022
     },
     "R07_announcement_type_enum": {
       "description": "announcement_type 屬於標準三分類（食品抽驗不合格/違規公告/產品回收）",
       "failed": 0,
-      "passed": 189
+      "passed": 2022
     },
     "R08_violation_type_clean": {
       "description": "violation_type 非空且無「待查/待確認」佔位字樣",
       "failed": 0,
-      "passed": 189
+      "passed": 2022
     },
     "R09_source_url_valid": {
       "description": "source_url 為合法公告文章網址（非 OpenData 總頁）",
       "failed": 0,
-      "passed": 189
+      "passed": 2022
     },
     "R10_attachment_url_valid": {
       "description": "attachment_url 為空或合法網址（無文字佔位符）",
       "failed": 0,
-      "passed": 189
+      "passed": 2022
     },
     "R11_collected_at_format": {
       "description": "collected_at 符合 YYYY-MM-DD HH:MM:SS",
       "failed": 0,
-      "passed": 189
+      "passed": 2022
     },
     "R12_no_duplicate_key": {
       "description": "case_id 與 (source_url, title) 皆無重複",
       "failed": 0,
-      "passed": 189
+      "passed": 2022
     },
     "R13_content_table_integrity": {
       "description": "content 無孤兒空白管線列且無「不合格 | 二硫代胺基甲酸鹽類 | 未檢出」錯位",
       "failed": 0,
-      "passed": 189
+      "passed": 2022
     },
     "R14_non_food_exclusion": {
       "description": "非純藥品/化粧品/醫療器材等非食品公告",
       "failed": 0,
-      "passed": 189
+      "passed": 2022
     }
   }
 }

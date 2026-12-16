@@ -1,10 +1,11 @@
-"""Build SQLite database from db/schema.sql, import unified CSV, and run SQL verification queries.
+"""Build SQLite database from db/schema.sql, import 3-source unified CSV, and run SQL verification queries.
 
 Usage:
     python db/db_import_test.py
 """
 
 import csv
+import re
 import sqlite3
 from datetime import datetime
 from pathlib import Path
@@ -19,12 +20,49 @@ DB_PATH = ROOT / "db" / "food_safety.db"
 REPORT_PATH = ROOT / "db" / "import_test_report.md"
 
 
-def extract_official_id(region: str, source_url: str):
-    if region == "臺北市" and source_url:
+def get_source_code(region: str, agency: str) -> str:
+    if "食品藥物管理署" in agency or "邊境" in region:
+        return "FDA"
+    if region == "臺北市":
+        return "TAIPEI"
+    return "NTPC"
+
+
+def extract_official_id(source_code: str, source_url: str, content: str):
+    if source_code == "TAIPEI" and source_url:
         qs = parse_qs(urlparse(source_url).query)
         s = qs.get("s", [""])[0].strip()
         return s or None
+    if source_code == "FDA" and content:
+        m = re.search(r"來源指紋[:：]\s*([0-9a-fA-F]{32,64})", content)
+        return m.group(1) if m else None
     return None
+
+
+def parse_tfda_detail_row(case_id: str, title: str, violation_type: str, content: str):
+    """Extract structured border-inspection detail from TFDA key-value content."""
+    kv = {}
+    for line in content.splitlines():
+        m = re.match(r"^([^:：]{2,20})[:：]\s*(.*)$", line.strip())
+        if m:
+            kv[m.group(1).strip()] = m.group(2).strip()
+    return (
+        case_id,
+        None,
+        title,
+        kv.get("原產地") or None,
+        kv.get("進口商名稱") or None,
+        None,
+        kv.get("進口商地址") or None,
+        kv.get("製造廠或出口商名稱") or None,
+        None,
+        None,
+        violation_type or None,
+        (kv.get("不合格原因暨檢出量詳細說明") or "")[:100] or None,
+        (kv.get("法規限量標準") or "")[:500] or None,
+        "不合格",
+        f"{title} | 原產地:{kv.get('原產地', '')} | {kv.get('不合格原因暨檢出量詳細說明', '')}",
+    )
 
 
 def parse_ntpc_detail_lines(case_id: str, content: str):
@@ -36,7 +74,6 @@ def parse_ntpc_detail_lines(case_id: str, content: str):
         parts = [p.strip() for p in line.split(" | ")]
         if len(parts) < 11:
             continue
-        # Skip group summary lines like '農藥多重殘留分析(五)(410項) | 不合格 | 檢出細項'
         if parts[-1] == "檢出細項":
             continue
         sample_no = parts[0] or None
@@ -52,25 +89,20 @@ def parse_ntpc_detail_lines(case_id: str, content: str):
             f"{parts[7]}{parts[8]}".strip() if len(parts) > 8 else None
         ) or None
 
-        # Handle 12-col (Layout A / C) and 13-col (Layout B)
         if len(parts) >= 13:
-            # col 9: overall, col 10: item, col 11: judge, col 12: value
             item = parts[10] or None
             judgment = parts[11] or "不合格"
             detected_val = parts[12] or None
         elif len(parts) == 12:
             if parts[9] in {"不合格", "合格"}:
-                # Layout A: col 9 overall, col 10 item, col 11 value
                 judgment = parts[9]
                 item = parts[10] or None
                 detected_val = parts[11] or None
             else:
-                # Layout C: col 9 item, col 10 judge, col 11 value
                 item = parts[9] or None
                 judgment = parts[10] or "不合格"
                 detected_val = parts[11] or None
         else:
-            # 11 cols (e.g., 殼蛋: col 9 item, col 10 judge)
             item = parts[9] or None
             judgment = parts[10] or "不合格"
             detected_val = None
@@ -80,6 +112,7 @@ def parse_ntpc_detail_lines(case_id: str, content: str):
                 case_id,
                 sample_no,
                 product_name,
+                None,  # origin
                 retailer_name,
                 retailer_district,
                 retailer_address,
@@ -88,7 +121,7 @@ def parse_ntpc_detail_lines(case_id: str, content: str):
                 supplier_address,
                 item,
                 detected_val,
-                None,  # legal_limit not provided as a separate column in source PDF
+                None,  # legal_limit
                 judgment,
                 line,
             )
@@ -104,18 +137,18 @@ def main():
     conn.execute("PRAGMA foreign_keys = ON;")
     conn.executescript(SCHEMA_SQL.read_text(encoding="utf-8"))
 
-    # 1. Seed data_sources
+    # 1. Seed all 3 data_sources (all active!)
     sources = [
         (
             "FDA",
-            "食藥署官方 API",
+            "食藥署官方 API（邊境不符合食品資訊）",
             "衛生福利部食品藥物管理署",
-            "全國",
-            "https://data.fda.gov.tw/",
+            "全國（邊境查驗）",
+            "https://data.fda.gov.tw/data/opendata/export/52/json",
             "API JSON",
-            "待確認",
-            "Tom（建議分配，待Discord確認）",
-            "pending",
+            "不定期（隨邊境查驗公布）",
+            "Tom（已交付 GitHub all-in-one-）",
+            "active",
         ),
         (
             "TAIPEI",
@@ -136,7 +169,7 @@ def main():
             "https://www.health.ntpc.gov.tw/article/食品2026060414",
             "HTML + PDF + OpenData CSV",
             "不定期（含月度抽驗公告）",
-            "Jenny（建議分配，待Discord確認）",
+            "Jenny（已交付 GitHub The-sixth-group）",
             "active",
         ),
     ]
@@ -150,7 +183,7 @@ def main():
         sources,
     )
 
-    # 2. Load unified CSV
+    # 2. Load 3-source unified CSV
     with CSV_PATH.open(encoding="utf-8-sig", newline="") as f:
         records = list(csv.DictReader(f))
 
@@ -158,7 +191,7 @@ def main():
     batches = {}
     for r in records:
         bid = r["batch_id"]
-        scode = "TAIPEI" if r["region"] == "臺北市" else "NTPC"
+        scode = get_source_code(r["region"], r["agency"])
         if bid not in batches:
             batches[bid] = [scode, r["collected_at"], 0]
         batches[bid][2] += 1
@@ -169,14 +202,13 @@ def main():
             INSERT INTO crawl_batches (batch_id, source_code, collected_at, record_count, notes)
             VALUES (?, ?, ?, ?, ?)
             """,
-            (bid, scode, ts, cnt, "由 food_safety_cases_unified.csv 匯入並通過 14 項驗證"),
+            (bid, scode, ts, cnt, "由三來源 food_safety_cases_unified.csv 匯入並通過 14 項驗證"),
         )
 
     # 4. Insert food_safety_cases + inspection_details
-    detail_count = 0
     for r in records:
-        scode = "TAIPEI" if r["region"] == "臺北市" else "NTPC"
-        official_id = extract_official_id(r["region"], r["source_url"])
+        scode = get_source_code(r["region"], r["agency"])
+        official_id = extract_official_id(scode, r["source_url"], r["content"])
         att = r["attachment_url"].strip() or None
         conn.execute(
             """
@@ -209,22 +241,33 @@ def main():
                 conn.executemany(
                     """
                     INSERT INTO inspection_details (
-                        case_id, sample_no, product_name, retailer_name,
+                        case_id, sample_no, product_name, origin, retailer_name,
                         retailer_district, retailer_address, supplier_name,
                         supplier_region, supplier_address, inspection_item,
                         detected_value, legal_limit, judgment, raw_line
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     details,
                 )
-                detail_count += len(details)
+        elif scode == "FDA":
+            conn.execute(
+                """
+                INSERT INTO inspection_details (
+                    case_id, sample_no, product_name, origin, retailer_name,
+                    retailer_district, retailer_address, supplier_name,
+                    supplier_region, supplier_address, inspection_item,
+                    detected_value, legal_limit, judgment, raw_line
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                parse_tfda_detail_row(r["case_id"], r["title"], r["violation_type"], r["content"]),
+            )
 
     conn.commit()
 
-    # 5. Run real SQL verification queries and capture raw output
+    # 5. Run real SQL verification queries
     queries = [
         (
-            "Q1. 各資料表實際匯入筆數",
+            "Q1. 各資料表實際匯入筆數（三來源整合）",
             """
             SELECT 'data_sources' AS table_name, COUNT(*) AS row_count FROM data_sources
             UNION ALL
@@ -236,12 +279,12 @@ def main():
             """,
         ),
         (
-            "Q2. 各縣市 × 年度公告筆數統計（2024–2026）",
+            "Q2. 各來源 × 年度案件筆數統計（2024–2026）",
             """
-            SELECT region, substr(announcement_date, 1, 4) AS year, COUNT(*) AS cases
+            SELECT source_code, region, substr(announcement_date, 1, 4) AS year, COUNT(*) AS cases
             FROM food_safety_cases
-            GROUP BY region, year
-            ORDER BY region, year;
+            GROUP BY source_code, region, year
+            ORDER BY source_code, year;
             """,
         ),
         (
@@ -270,9 +313,20 @@ def main():
             "PRAGMA foreign_key_check;",
         ),
         (
-            "Q6. 主表與抽驗明細子表 JOIN 查詢範例（前 5 筆不合格產品細項）",
+            "Q6. 食藥署邊境查驗原產地前 5 名（驗證 origin 獨立於 region）",
             """
-            SELECT c.announcement_date, c.region, d.product_name, d.retailer_name, d.inspection_item, d.detected_value
+            SELECT origin, COUNT(*) AS failed_items
+            FROM inspection_details
+            WHERE origin IS NOT NULL
+            GROUP BY origin
+            ORDER BY failed_items DESC
+            LIMIT 5;
+            """,
+        ),
+        (
+            "Q7. 主表與明細子表 JOIN 查詢範例（跨來源前 5 筆）",
+            """
+            SELECT c.announcement_date, c.source_code, d.product_name, COALESCE(d.origin, c.region) AS origin_or_region, d.inspection_item
             FROM food_safety_cases c
             JOIN inspection_details d ON c.case_id = d.case_id
             ORDER BY c.announcement_date DESC, d.detail_id ASC
@@ -282,7 +336,7 @@ def main():
     ]
 
     output_lines = []
-    header_line = f"[DB Import Test] Executed at {datetime.now().strftime('%Y-%m-%d %H:%M:%S')} | DB: {DB_PATH.name}"
+    header_line = f"[DB Import Test - 3 Sources] Executed at {datetime.now().strftime('%Y-%m-%d %H:%M:%S')} | DB: {DB_PATH.name}"
     print(header_line)
     output_lines.append(header_line)
 
@@ -305,12 +359,11 @@ def main():
 
     conn.close()
 
-    # Save markdown report containing exact raw SQL output for 12/21 progress report evidence
     md = (
-        "# 資料庫建表與匯入實測紀錄（Import Test Report）\n\n"
+        "# 三來源資料庫建表與匯入實測紀錄（Import Test Report）\n\n"
         f"- **測試時間**：{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n"
         "- **建表腳本**：`db/schema.sql`\n"
-        "- **測試資料來源**：`output/final/food_safety_cases_unified.csv`（雙北 189 筆）\n"
+        "- **測試資料來源**：`output/final/food_safety_cases_unified.csv`（食藥署 TFDA + 臺北市 + 新北市 三來源完整整合）\n"
         "- **產出資料庫檔**：`db/food_safety.db`（SQLite 3，已啟用 `PRAGMA foreign_keys = ON`）\n"
         "- **執行指令**：`python db/db_import_test.py`\n\n"
         "## 真實終端機與 SQL 查詢輸出（可直接作為進度回報原始證據）\n\n"
