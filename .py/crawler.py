@@ -408,137 +408,17 @@ def ocr_rows(items):
 
 
 def parse_tables(tables, url):
-    """Separate product-level judgment from individual test judgment."""
+    """Separate product-level judgment from individual test judgment with forward-fill and cell cleaning."""
+    import sys as _sys
 
-    def norm(v):
-        return re.sub(r"\s+", "", unicodedata.normalize("NFKC", str(v or "")))
+    _src_dir = str(Path(__file__).resolve().parent.parent / "src")
+    if _src_dir not in _sys.path:
+        _sys.path.insert(0, _src_dir)
+    from pdf_parser import parse_tables_fixed
 
-    bad = re.compile(
-        r"(?:不合格|不符合(?:規定|標準)?|超標|違規)(?:[。.]|[（(].*[）)])?"
-    )
-    out = []
-    recognized = False
-    for table in tables:
-        labels = {}
-        food = None
-        serial = None
-        for row in table:
-            cells = [norm(v) for v in row]
-
-            def indices(pattern):
-                return [i for i, v in enumerate(cells) if re.fullmatch(pattern, v)]
-
-            names = indices(
-                r"抽驗產品(?:名稱)?|抽驗品名|食品名稱|產品名稱|品名|檢體名稱|樣品名稱|抽驗食品|樣品品名|檢體品名"
-            )
-            items = indices(r"檢驗項目|檢測項目|抽驗項目")
-            results = indices(
-                r"檢驗結果|檢測結果|抽驗結果|檢出值|檢驗值|檢測值|檢出量|結果值"
-            )
-            judgments = indices(
-                r"判定|判定結果|結果判定|合格與否|符合規定|是否符合規定|總判定|整體判定|檢驗判定|結果"
-            )
-            if names or (items and (results or judgments)):
-                new_labels = {
-                    "food": names,
-                    "item": items,
-                    "result": results,
-                    "judge": judgments,
-                    "serial": indices(r"序號|編號"),
-                }
-                if names:
-                    labels = new_labels
-                else:
-                    for k, v in new_labels.items():
-                        if v:
-                            labels[k] = v
-                if not labels:
-                    continue
-                for k in new_labels:
-                    labels.setdefault(k, [])
-                food = None
-                serial = None
-                recognized |= bool(
-                    labels["food"] and (labels["result"] or labels["judge"])
-                )
-                continue
-            if not labels:
-                continue
-
-            def pick(key):
-                return next(
-                    (
-                        str(row[i]).strip()
-                        for i in labels[key]
-                        if i < len(row) and norm(row[i])
-                    ),
-                    None,
-                )
-
-            new_serial = pick("serial")
-            if new_serial and new_serial != serial:
-                food = None
-                serial = new_serial
-            food = pick("food") or food
-            item = pick("item")
-            result = pick("result")
-            # When a table has explicit pass/fail and measured-value cells,
-            # use the value after the individual judgment, not the judgment itself.
-            if labels["item"]:
-                ic = labels["item"][0]
-                for j in range(ic + 1, len(cells) - 1):
-                    if (
-                        cells[j] in {"合格", "不合格", "符合規定", "不符合規定"}
-                        and cells[j + 1]
-                    ):
-                        result = str(row[j + 1]).strip()
-                        break
-            # A judgment to the left of the test item is product-level only.
-            item_col = labels["item"][0] if labels["item"] else None
-            test_cols = [
-                i for i in labels["judge"] if item_col is not None and i > item_col
-            ]
-            overall_cols = [i for i in labels["judge"] if i not in test_cols]
-
-            def fails(cols):
-                return any(i < len(cells) and bad.fullmatch(cells[i]) for i in cols)
-
-            test_bad = fails(test_cols) or (
-                not test_cols and bool(result and bad.fullmatch(norm(result)))
-            )
-            # Explicit individual pass takes precedence over product-level failure.
-            explicit_pass = any(
-                i < len(cells) and cells[i] in {"合格", "符合規定", "符合標準"}
-                for i in test_cols
-            )
-            if item_col is not None:
-                trailing = cells[item_col + 1 :]
-                if any(v in {"合格", "符合規定", "符合標準"} for v in trailing):
-                    explicit_pass = True
-                if any(bad.fullmatch(v) for v in trailing) and not explicit_pass:
-                    test_bad = True
-            if explicit_pass:
-                test_bad = False
-            overall_bad = fails(overall_cols) or bool(
-                item_col is not None and any(bad.fullmatch(v) for v in cells[:item_col])
-            )
-            if not (test_bad or overall_bad):
-                continue
-            line = " | ".join(str(c or "") for c in row)
-            out.append((url, line))
-            details.append(
-                {
-                    "attachment_url": url,
-                    "food_name": food,
-                    "inspection_item": item if test_bad else None,
-                    "inspection_result": result if test_bad else None,
-                    "violation_result": (
-                        "不合格" if test_bad else "食品整體不合格（個別項目未確認）"
-                    ),
-                    "evidence": line,
-                }
-            )
-    return list(dict.fromkeys(out)), recognized
+    out, detail_records, recognized = parse_tables_fixed(tables, url)
+    details.extend(detail_records)
+    return out, recognized
 
 
 import argparse
