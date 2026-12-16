@@ -1,0 +1,15 @@
+標準12欄位,資料庫表格,資料庫型態,NULL規則,B_臺北市衛生局來源對應,C_新北市衛生局來源對應,A_食藥署API來源對應(待Tom確認),25欄草案對應與備註
+case_id,food_safety_cases,VARCHAR(50) PK,NOT NULL,系統依 source_url+title 雜湊產生 (^C[0-9]+$),系統依 source_url+attachment 雜湊產生 (^C[0-9]+$),待取得食藥署 API 樣本後套用同一規則,對應 25 欄 case_id（改為 VARCHAR 保留 C 前綴）
+batch_id,food_safety_cases,VARCHAR(50) FK,NOT NULL,爬蟲執行批次時間戳 (^B[0-9]{14}$),爬蟲執行批次時間戳 (^B[0-9]{14}$),爬蟲執行批次時間戳 (^B[0-9]{14}$),對應 25 欄 batch_id
+agency,food_safety_cases,VARCHAR(100),NOT NULL,固定標準化為「臺北市政府衛生局」,固定標準化為「新北市政府衛生局」,預計對應「衛生福利部食品藥物管理署」（待確認）,對應 25 欄 agency
+region,food_safety_cases,VARCHAR(50),NOT NULL,固定為「臺北市」,固定為「新北市」,預計為「全國」或依檢出業者縣市（待確認）,對應 25 欄 region
+announcement_date,food_safety_cases,DATE,NOT NULL,列表頁日期欄轉 YYYY-MM-DD（0 缺值）,新聞頁發布日／網址日期／PDF Metadata 補齊轉 YYYY-MM-DD（0 缺值）,待確認 API 回傳之公告日期欄位名稱與格式,對應 25 欄 announcement_date
+announcement_type,food_safety_cases,VARCHAR(100),NOT NULL,依標題與內文分類（食品抽驗不合格/產品回收/違規公告，已過濾合格宣導）,依官網抽驗與新聞判定分類（食品抽驗不合格/產品回收/違規公告）,待確認 API 資料集類型對應,對應 25 欄 announcement_type
+title,food_safety_cases,VARCHAR(500),NOT NULL,公告列表連結文字（NFKC 正規化）,官網抽驗標題或新聞標題（NFKC 正規化）,待確認 API 標題或案件名稱欄位,對應 25 欄 title
+violation_type,food_safety_cases,VARCHAR(200),NOT NULL,依標題與實際檢出/違規段落分類（排除法條與檢驗清單干擾）,依抽驗細項或新聞內文分類（已清除「待查」佔位字）,待確認 API 違規類別或不合格原因欄位,對應 25 欄 violation_type
+content,food_safety_cases,TEXT,NOT NULL,公告正文全文（.area-essay / .area-editor）,PDF 修復後結構化明細列或新聞全文,待確認 API 說明/處置/檢驗內容欄位,對應 25 欄 content
+source_url,food_safety_cases,TEXT,NOT NULL,個別公告頁 URL（含官方唯一碼 s=）,個別公告文章頁或新聞頁 URL（非 OpenData 總頁）,待確認 API 原始網頁連結或 Endpoint URL,對應 25 欄 source_url
+attachment_url,food_safety_cases,TEXT,NULL,公告頁 PDF 下載連結（無附件留 NULL；31/116 筆為空）,抽驗報告 PDF 連結（無附件留 NULL；新聞多為空）,待確認 API 是否含附件 URL,對應 25 欄 attachment_url
+collected_at,food_safety_cases,DATETIME,NOT NULL,爬蟲執行時間 YYYY-MM-DD HH:MM:SS,爬蟲執行時間 YYYY-MM-DD HH:MM:SS,爬蟲執行時間 YYYY-MM-DD HH:MM:SS,對應 25 欄 collected_at
+official_source_id,food_safety_cases (擴充),VARCHAR(100),NULL,由 source_url 解析查詢參數 s=（116/116 筆唯一）,新聞與抽驗頁無固定數字編號，保留 NULL,待確認食藥署官方案件編號欄位,區分官方來源 ID 與系統內部 case_id
+product_name 等產品明細,inspection_details (子表),VARCHAR(255) 等,依欄位,85 筆含 PDF 附件（待後續解析入子表）,已由 24 份新北 PDF 解析出不合格產品細項匯入子表,待確認食藥署 API 是否直接提供品名/業者/檢出值,承接 25 欄草案中之 product_name、company_name、inspection_item、detected_value、legal_limit

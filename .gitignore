@@ -3,3 +3,4 @@ __pycache__/
 *.pyc
 output/pdf_cache/
 output/taipei_crawled.csv
+db/*.db
