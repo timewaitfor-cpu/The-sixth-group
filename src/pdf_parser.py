@@ -51,6 +51,84 @@ def _is_title_banner_row(cells_norm: List[str]) -> bool:
     return len(non_empty) == 1 and bool(re.search(r"\d{3,4}年", non_empty[0]))
 
 
+GLUED_HEADER_PREFIXES = (
+    "序號",
+    "編號",
+    "抽驗產品",
+    "抽驗品名",
+    "食品名稱",
+    "產品名稱",
+    "品名",
+    "廠商名稱",
+    "縣市別",
+    "行政區",
+    "地址",
+    "檢驗項目分類",
+    "檢驗項目",
+    "小類",
+    "檢驗結果",
+    "說明",
+)
+
+
+def _split_glued_cell(raw_val: Any) -> Tuple[str, str]:
+    """Split a cell where a repeated page header is glued above a data value via newline."""
+    if raw_val is None:
+        return "", ""
+    s = unicodedata.normalize("NFKC", str(raw_val)).strip()
+    if not s or "\n" not in s:
+        return s, ""
+    first, rest = s.split("\n", 1)
+    first_clean = re.sub(r"\s+", "", first)
+    if first_clean in GLUED_HEADER_PREFIXES:
+        return first_clean, rest.strip()
+    return s, ""
+
+
+def _unmerge_glued_header_rows(table: List[List[Any]]) -> List[List[Any]]:
+    """Repair cross-page PDF tables where page header rows merged with the first data row.
+
+    Example:
+      r0: ['序號\\n8', '抽驗產品\\n敏豆', '抽驗業者', None, ..., '檢驗項目分類\\n二硫代...', '檢驗結果\\n合格', '說明\\n1.6']
+      r1: [None, None, '廠商名稱\\n溢安蔬菜行', '行政區\\n板橋區', '地址\\n...', ...]
+    Becomes:
+      header_row, sub_header_row, reconstructed_data_row
+    """
+    if len(table) < 2:
+        return table
+    r0, r1 = table[0], table[1]
+    if not r0 or not r1:
+        return table
+
+    # Detect glued r0: first cell starts with '序號\n<digits>' or '編號\n<digits>'
+    h0, d0 = _split_glued_cell(r0[0])
+    if h0 not in {"序號", "編號"} or not d0:
+        return table
+
+    width = max(len(r0), len(r1))
+    header_row = [""] * width
+    sub_header_row = [""] * width
+    data_row = [""] * width
+
+    for i in range(width):
+        v0 = r0[i] if i < len(r0) else None
+        v1 = r1[i] if i < len(r1) else None
+        h_a, d_a = _split_glued_cell(v0)
+        h_b, d_b = _split_glued_cell(v1)
+
+        header_row[i] = h_a if h_a else ""
+        sub_header_row[i] = h_b if h_b else ""
+        # Combine data fragments from r0 and r1 (preferring non-empty; r1 holds vendor/address cols)
+        if d_a and d_b:
+            data_row[i] = d_b if h_b == "小類" else f"{d_a} {d_b}"
+        elif d_a:
+            data_row[i] = d_a
+        elif d_b:
+            data_row[i] = d_b
+
+    return [header_row, sub_header_row, data_row] + list(table[2:])
+
+
 def parse_tables_fixed(
     tables: List[List[List[Any]]], url: str
 ) -> Tuple[List[Tuple[str, str]], List[Dict[str, Any]], bool]:
@@ -69,7 +147,8 @@ def parse_tables_fixed(
     last_product_cells: List[str] = []
     last_overall_bad: bool = False
 
-    for table in tables:
+    for raw_table in tables:
+        table = _unmerge_glued_header_rows(raw_table)
         # Group rows by sample block within each table so we can filter '未檢出' cleanly
         sample_blocks: List[List[Dict[str, Any]]] = []
         current_block: List[Dict[str, Any]] = []

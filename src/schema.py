@@ -280,15 +280,129 @@ def canonical_url_key(url: str) -> str:
     return unquote(url or "").split("#")[0].rstrip("/")
 
 
+def is_pass_or_advisory_announcement(title: str, content: str) -> bool:
+    """Return True if an announcement is an all-pass result or pure advisory/monitoring notice with no actual violation."""
+    t = normalize_text(title)
+    b = normalize_text(content)
+    lead = b[:600]
+
+    # Strong evidence of an actual enforcement / violation / outbreak in title
+    title_has_action = bool(
+        re.search(
+            r"不合格|超標|開罰|重罰|裁罰|勒令停業|停業|暫停作業|下架|回收|混充|違法|違規廣告|違規|檢出仙人掌桿菌|食品中毒|食物中毒",
+            t,
+        )
+    )
+    # 1. All-pass title (e.g. '全數「未檢出」過氧化氫', '檢驗結果皆合格') without enforcement action
+    if re.search(
+        r"全數[「『\"']?未檢出|皆未檢出|均未檢出|檢驗結果皆合格|檢驗結果均合格|全數合格|皆符合規定|均符合規定|全數符合規定",
+        t,
+    ) and not title_has_action:
+        return True
+
+    # 2. Pure advisory / project launch / routine monitoring title without actual violation
+    if re.search(
+        r"自主管理重點|持續監控|啟動.{0,12}(?:抽驗專案|專案稽查)|擴大稽查.{0,12}啟動|公布首日稽查結果|完成清查\d+家",
+        t,
+    ) and not title_has_action:
+        # Double-check body doesn't report concrete failed items or fines
+        if not re.search(r"[1-9]\d*\s*[件項家].{0,8}(?:不合格|不符規定|違規)|開罰|重罰|裁罰|勒令停業|下架回收", lead):
+            return True
+
+    # 3. Lead paragraph explicitly reports 100% pass (and no positive count of failed items)
+    has_lead_all_pass = bool(
+        re.search(
+            r"(?:檢驗|抽驗|查核|稽查)?結果(?:均|皆|全數)(?:符合規定|合格|未檢出)|"
+            r"(?:均|皆|全數)符合(?:規定|衛生標準|法規)|"
+            r"(?:均|皆|全數)[「『\"']?未檢出|"
+            r"0\s*件不合格|無不合格",
+            lead,
+        )
+    )
+    has_concrete_fail = bool(
+        re.search(
+            r"[1-9]\d*\s*[件項品批].{0,10}(?:不合格|不符規定|不符.*?標準|違規|超標)|"
+            r"計有?\s*[1-9]\d*\s*[件項]|"
+            r"檢出.{1,25}(?:不符規定|超標|超過.*?標準|不合格)|"
+            r"開罰|重罰|裁罰|勒令停業|命其暫停作業|下架回收|預防性下架",
+            lead,
+        )
+    )
+    if has_lead_all_pass and not has_concrete_fail and not title_has_action:
+        return True
+
+    return False
+
+
+def _extract_violation_evidence_text(title: str, content: str) -> str:
+    """Extract only title + actual violation/finding clauses, stripping statutory boilerplate and routine test lists."""
+    t = normalize_text(title)
+    b = normalize_text(content)
+
+    # For tabular PDF content (pipe-delimited), all rows are already filtered failed items
+    if " | " in b and b.count(" | ") >= 4:
+        return f"{t}\n{b}"
+
+    # 1. Strip legal statute citations that mention '殘留農藥或動物用藥' etc. as boilerplate
+    cleaned = re.sub(
+        r"[「『\"']?殘留農藥或動物用藥[^。；\n]*",
+        "",
+        b,
+    )
+    cleaned = re.sub(
+        r"(?:涉)?違反食品安全衛生管理法第\d+條[^。；\n]*",
+        "",
+        cleaned,
+    )
+    cleaned = re.sub(
+        r"依(?:同法|食安法|食品安全衛生管理法)第\d+條[^。；\n]*",
+        "",
+        cleaned,
+    )
+
+    # 2. Split into sentences and filter out routine test-panel / educational / pass-only sentences
+    sentences = [s.strip() for s in re.split(r"[。；\n]+", cleaned) if s.strip()]
+    finding_sentences = []
+    for s in sentences:
+        # Skip routine test-item inventory sentences unless they also state an actual failure
+        is_test_panel = bool(
+            re.search(
+                r"(?:檢驗|抽驗|檢測)項目(?:包括|包含|為|有|涵蓋)|"
+                r"(?:針對|抽驗).{0,40}檢驗.{0,60}等(?:項目|項)?",
+                s,
+            )
+        )
+        has_finding = bool(
+            re.search(
+                r"不合格|不符(?:合)?(?:規定|標準)|超標|超過.{0,12}(?:標準|容許量|限量)|"
+                r"檢出(?!未檢出)|違規|誇大|開罰|重罰|裁罰|停業|暫停作業|"
+                r"下架|回收|封存|食品中毒|食物中毒|衛生缺失|地面不潔|混充|蘇丹",
+                s,
+            )
+        )
+        if is_test_panel and not re.search(r"不合格|不符規定|超標|檢出[^未]", s):
+            continue
+        if "未檢出" in s and not re.search(r"不合格|超標|不符規定", s):
+            continue
+        if has_finding:
+            # Remove any leading '檢驗項目包含...，' clause inside a long compound sentence
+            s_trimmed = re.sub(
+                r"^[^，,]*?(?:檢驗|抽驗|檢測)項目(?:包括|包含|為|有)[^，,]*(?:[，,][^，,]*?等[^，,]*)?[，,]",
+                "",
+                s,
+            )
+            finding_sentences.append(s_trimmed.strip() or s)
+
+    if finding_sentences:
+        return f"{t}\n" + "\n".join(finding_sentences)
+    return f"{t}\n{cleaned[:500]}"
+
+
 def classify_violation_type(title: str, content: str, existing: str = "") -> str:
-    """Determine standardized violation_type from title, content, and existing label."""
+    """Determine standardized violation_type from title and actual violation findings only."""
     existing_clean = normalize_text(existing)
     if existing_clean in VIOLATION_LABEL_CLEANUP:
         existing_clean = VIOLATION_LABEL_CLEANUP[existing_clean]
-
-    # If existing is already clean and has no "待查" / "待確認", keep it unless empty
-    if existing_clean and not re.search(r"待查|待確認|原因不明", existing_clean):
-        return existing_clean
 
     t = normalize_text(title)
     b = normalize_text(content)
@@ -297,20 +411,27 @@ def classify_violation_type(title: str, content: str, existing: str = "") -> str
     if ("清明" in t or "春節" in t) and "檢出農藥" in b and re.search(r"檢出二氧化硫|檢出防腐劑", b):
         return "農藥殘留、食品添加物"
 
-    # Match against judgment-oriented text first (avoid routine test-list false positives)
+    # Extract focused evidence text (excluding legal boilerplate & routine test-item lists)
+    search_text = _extract_violation_evidence_text(t, b)
+
+    # If existing is already a clean single NTPC label (and not a noisy Taipei multi-label), keep it when appropriate
+    if (
+        existing_clean
+        and "、" not in existing_clean
+        and not re.search(r"待查|待確認|原因不明", existing_clean)
+        and existing_clean != "其他違規"
+    ):
+        return existing_clean
+
     matched = []
-    # For PDF table lines, title + content is concise and specific
-    search_text = f"{t}\n{b}"
     for pattern, label in VIOLATION_RULES:
         if re.search(pattern, search_text, re.I):
             if label not in matched:
                 matched.append(label)
-            # Stop early for high-specificity single-issue categories
-            if label in {"食品廣告違規", "非法添加物", "污染物（苯駢芘）", "餐飲衛生缺失"}:
+            if label in {"食品廣告違規", "非法添加物", "污染物（苯駢芘）"}:
                 return label
 
     if matched:
-        # Remove generic fallback if specific chemical/microbial violation matched
         specific = [m for m in matched if m != "產品預防性下架回收"]
         if specific:
             return "、".join(specific[:3])

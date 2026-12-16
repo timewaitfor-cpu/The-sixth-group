@@ -21,6 +21,7 @@ from schema import (
     END_DATE,
     START_DATE,
     clean_cell_text,
+    is_pass_or_advisory_announcement,
     normalize_date,
     normalize_record,
 )
@@ -197,6 +198,8 @@ def crawl_taipei(
                         texts.append(att_text)
 
                 full_content = "\n".join(t for t in texts if t)
+                if is_pass_or_advisory_announcement(title, full_content):
+                    continue
                 kind = _classify_announcement_type(title + "\n" + full_content)
                 if not kind:
                     continue

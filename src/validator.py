@@ -159,7 +159,8 @@ def validate_records(
         has_false_not_detected = bool(
             re.search(r"不合格\s*\|\s*二[硫硫]代胺基甲酸鹽[類類]\s*\|\s*未檢出", content)
         )
-        if has_orphan_pipes or has_false_not_detected:
+        has_glued_header = bool(re.search(r"(?:^|\n)\s*序號\d+\s*\|", content))
+        if has_orphan_pipes or has_false_not_detected or has_glued_header:
             failed_rules.append("R13_content_table_integrity")
 
         # R14

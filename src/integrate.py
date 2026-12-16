@@ -27,6 +27,7 @@ from schema import (
     STANDARD_COLUMNS,
     START_DATE,
     canonical_url_key,
+    is_pass_or_advisory_announcement,
     normalize_case_id,
     normalize_date,
     normalize_record,
@@ -154,11 +155,24 @@ def load_and_repair_ntpc(
 
 
 def load_legacy_csv(csv_path: Path, batch_id: str) -> List[Dict[str, str]]:
-    """Load legacy 12-column food_safety_cases.csv and normalize to standard schema."""
+    """Load legacy 12-column CSV, filter out pass/advisory notices, and recompute clean schema."""
     with csv_path.open(encoding="utf-8-sig", newline="") as f:
         raw_rows = list(csv.DictReader(f))
-    out = [normalize_record(r, default_batch=batch_id) for r in raw_rows]
-    print(f"Legacy CSV loaded={len(out)} from {csv_path}", flush=True)
+    out = []
+    excluded = 0
+    for r in raw_rows:
+        if is_pass_or_advisory_announcement(r.get("title", ""), r.get("content", "")):
+            excluded += 1
+            continue
+        # Clear legacy multi-label violation_type so schema.py reclassifies from focused findings
+        r_copy = dict(r)
+        if r_copy.get("region") in {"臺北市", "台北市"}:
+            r_copy["violation_type"] = ""
+        out.append(normalize_record(r_copy, default_batch=batch_id))
+    print(
+        f"Legacy CSV loaded={len(out)} (excluded pass/advisory={excluded}) from {csv_path}",
+        flush=True,
+    )
     return out
 
 
