@@ -1,0 +1,19 @@
+{
+  "version": "V13",
+  "candidate_count": 89,
+  "clean_count": 87,
+  "invalid_count": 2,
+  "status_counts": {
+    "review": 87,
+    "invalid": 2
+  },
+  "details": 139,
+  "hash_failures": 0,
+  "crawler_errors": 223,
+  "ocr_stats": {
+    "attempted": 0,
+    "success": 0,
+    "failed": 0
+  },
+  "note": "clean_count 包含 review。僅確認格式與來源文字，請另查第一階段 manual_review.csv，未確認公告完整性。"
+}

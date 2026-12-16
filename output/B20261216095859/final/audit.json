@@ -1,0 +1,233 @@
+{
+  "input": {
+    "food_safety_cases": {
+      "rows": 89,
+      "missing": {
+        "case_id": 0,
+        "batch_id": 0,
+        "agency": 0,
+        "region": 0,
+        "announcement_date": 24,
+        "announcement_type": 0,
+        "title": 0,
+        "violation_type": 32,
+        "content": 2,
+        "source_url": 0,
+        "attachment_url": 64,
+        "collected_at": 0,
+        "report_year": 0,
+        "report_month": 66,
+        "date_status": 0,
+        "verification": 0
+      }
+    },
+    "all_announcements": {
+      "rows": 1705,
+      "missing": {
+        "source": 0,
+        "title": 0,
+        "url": 0,
+        "year": 1,
+        "report_month": 922,
+        "announcement_date": 755,
+        "status": 0,
+        "source_url": 561,
+        "case_ids": 1637
+      }
+    },
+    "inspection_details": {
+      "rows": 139,
+      "missing": {
+        "attachment_url": 0,
+        "food_name": 0,
+        "inspection_item": 77,
+        "inspection_result": 3,
+        "violation_result": 0,
+        "evidence": 0,
+        "case_id": 0,
+        "level": 0
+      }
+    },
+    "failed_downloads": {
+      "rows": 223,
+      "missing": {
+        "url": 0,
+        "error": 0,
+        "parent": 20
+      }
+    },
+    "coverage_report": {
+      "rows": 30,
+      "missing": {
+        "source": 0,
+        "year": 1,
+        "status": 0,
+        "count": 0
+      }
+    },
+    "excluded_records": {
+      "rows": 1417,
+      "missing": {
+        "source": 0,
+        "title": 0,
+        "url": 0,
+        "year": 0,
+        "report_month": 860,
+        "announcement_date": 510,
+        "status": 0,
+        "source_url": 500,
+        "case_ids": 1417
+      }
+    },
+    "manual_review": {
+      "rows": 913,
+      "missing": {
+        "url": 0,
+        "title": 479,
+        "status": 0,
+        "pages": 690,
+        "source": 634,
+        "year": 635,
+        "report_month": 726,
+        "announcement_date": 821,
+        "source_url": 655,
+        "case_ids": 912,
+        "parent": 902
+      }
+    }
+  },
+  "excel": {
+    "food_safety_cases": {
+      "rows": 89,
+      "different_rows": 89
+    },
+    "inspection_details": {
+      "rows": 139,
+      "different_rows": 0
+    },
+    "coverage_report": {
+      "rows": 30,
+      "different_rows": 0
+    },
+    "all_announcements": {
+      "rows": 1705,
+      "different_rows": 1660
+    },
+    "manual_review": {
+      "rows": 913,
+      "different_rows": 0
+    },
+    "failed_downloads": {
+      "rows": 223,
+      "different_rows": 0
+    },
+    "excluded_records": {
+      "rows": 1417,
+      "different_rows": 0
+    }
+  },
+  "issues": [],
+  "coverage_matches": true,
+  "status": {
+    "有候選": 67,
+    "未確認違規": 978,
+    "解析失敗": 118,
+    "部分失敗": 1,
+    "期間外": 500,
+    "年份不明": 1,
+    "重複網址": 40
+  },
+  "details": {
+    "檢驗項目": 43,
+    "食品": 77,
+    "檢驗群組": 19
+  },
+  "detail_ids": 24,
+  "orphan_details": [],
+  "missing_index": [],
+  "index_only": [],
+  "duplicate_ids": 0,
+  "errors": {
+    "非官方重新導向": 1,
+    "404 Client Error": 29,
+    "來源導向首頁或404：https": 22,
+    "`Import odfpy` faile": 120,
+    "'zip'": 42,
+    "Can't find workbook ": 2,
+    "附件格式未支援 https": 7
+  },
+  "error_urls": 220,
+  "review": {
+    "公告日期待查": 26,
+    "OCR 待核對": 223,
+    "表格未辨識": 13,
+    "無可辨識抽驗表格": 159,
+    "關鍵字需複核": 129,
+    "解析失敗": 118,
+    "部分失敗": 1,
+    "年份不明": 1,
+    "含非食品關鍵字，核對個別產品": 110,
+    "新聞內文空白": 122,
+    "圖片需人工辨識": 9,
+    "外部附件": 2
+  },
+  "excluded": {
+    "期間外": 500,
+    "未確認違規": 819,
+    "解析失敗": 98
+  },
+  "original_urls": 66,
+  "output": 95,
+  "output_missing": {
+    "case_id": 0,
+    "batch_id": 0,
+    "agency": 0,
+    "region": 0,
+    "announcement_date": 24,
+    "announcement_type": 0,
+    "title": 0,
+    "violation_type": 0,
+    "content": 0,
+    "source_url": 0,
+    "attachment_url": 69,
+    "collected_at": 0,
+    "report_year": 0,
+    "report_month": 72,
+    "date_status": 0,
+    "verification": 0,
+    "record_origin": 0,
+    "original_ids": 0,
+    "original_kind": 0,
+    "original_type": 0,
+    "content_basis": 0,
+    "attachment_status": 0,
+    "source_link": 0,
+    "analysis_month": 1,
+    "month_basis": 0,
+    "period": 0,
+    "type_basis": 0
+  },
+  "output_types": {
+    "食品抽驗不合格": 39,
+    "產品回收": 39,
+    "違規公告": 17
+  },
+  "output_years": {
+    "2026": 32,
+    "2025": 26,
+    "2024": 37
+  },
+  "sources": 73,
+  "supplemented": [
+    "永利油廠胡麻油苯駢芘超標 全產線停止生產及販售",
+    "新北市接獲永利油廠公司自主通報胡麻油苯駢芘超標 衛生局要求下架回收",
+    "翰霖公司自主通報苦茶油檢出苯駢芘不合格 衛生局令其產線即日停止作業 啟動下架回收",
+    "農七十公司自主通報苦茶油苯駢芘不合格 衛生局令其產線即日停止作業 啟動下架回收",
+    "連淨公司自主通報苦茶油檢出苯駢芘不合格 衛生局令其產線即日停止作業 啟動下架回收",
+    "新北市持續追查中聯問題油品下架回收情形",
+    "新北溯源追查工業色素「蘇丹紅」調味料粉進度說明"
+  ],
+  "merged": [
+    "C783130577146365371|C442561532808142149"
+  ]
+}
