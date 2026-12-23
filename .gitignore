@@ -1,0 +1,12 @@
+# 環境變數與金鑰
+.env
+.env.*
+!.env.example
+
+# Python 快取
+__pycache__/
+*.pyc
+
+# Python 虛擬環境
+.venv/
+venv/
