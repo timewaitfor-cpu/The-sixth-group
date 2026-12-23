@@ -120,14 +120,22 @@ def categories(rows=Depends(filtered)):
 
 
 @app.get("/food/trend", summary="每月公告數及更新提醒")
-def trend(version: str | None = Query(None, pattern="^[a-f0-9]{64}$",
-                                      description="上次相同查詢回傳的版本碼"),
-          rows=Depends(filtered)):
+def trend(
+    version: str | None = Query(
+        None,
+        pattern="^[a-f0-9]{64}$",
+        description="上次相同查詢回傳的版本碼"
+    ),
+    rows=Depends(filtered)
+):
     counts = Counter(
-    r["announcement_date"][:7]
-    for r in rows
-    if r["announcement_date"]
+        r["announcement_date"][:7]
+        for r in rows
+        if r["announcement_date"]
+    )
+
     monthly = []
+
     if counts:
         year, month = map(int, min(counts).split("-"))
         last = max(counts)
