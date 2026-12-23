@@ -1,0 +1,602 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>食品抽驗不合格與違規公告分析儀表板 (2024–2026)</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Chart.js CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <!-- Google Fonts: Noto Sans TC & Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link
+        href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;600;700&display=swap"
+        rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'Noto Sans TC', 'sans-serif'],
+                    },
+                    colors: {
+                        slateDark: '#1e293b',
+                        brandBlue: '#2563eb',
+                        brandTeal: '#0d9488',
+                        brandAmber: '#d97706',
+                        brandRose: '#e11d48',
+                        surfaceBg: '#f8fafc',
+                    }
+                }
+            }
+        }
+    </script>
+</head>
+
+<body class="bg-surfaceBg text-slateDark font-sans antialiased selection:bg-brandBlue selection:text-white">
+
+    <!-- 頂部導覽列與機關篩選器 -->
+    <header class="sticky top-0 z-30 bg-white/90 backdrop-blur-md border-b border-slate-200/80 shadow-sm">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
+            <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+                <!-- 標題區 -->
+                <div>
+                    <div class="flex items-center gap-2.5">
+                        <span
+                            class="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-brandBlue text-white font-bold text-sm shadow-sm">食安</span>
+                        <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-slateDark">食品抽驗不合格與違規公告分析儀表板</h1>
+                    </div>
+                    <p class="text-xs sm:text-sm text-slate-500 mt-1">資料期間：2024-01-02 至 2026-12-16 ｜ 總計 2,022 筆官方公開紀錄
+                    </p>
+                </div>
+
+                <!-- 機關篩選按鈕組 -->
+                <div class="flex flex-wrap items-center gap-2 bg-slate-100 p-1.5 rounded-xl border border-slate-200/60"
+                    role="group" aria-label="通報機關篩選">
+                    <button type="button" data-filter="all"
+                        class="filter-btn active px-3.5 py-1.5 text-xs sm:text-sm font-medium rounded-lg transition-all duration-200 bg-white text-brandBlue shadow-sm">
+                        全部機關
+                    </button>
+                    <button type="button" data-filter="tfda"
+                        class="filter-btn px-3.5 py-1.5 text-xs sm:text-sm font-medium rounded-lg transition-all duration-200 text-slate-600 hover:text-slateDark hover:bg-white/60">
+                        食藥署 (邊境)
+                    </button>
+                    <button type="button" data-filter="taipei"
+                        class="filter-btn px-3.5 py-1.5 text-xs sm:text-sm font-medium rounded-lg transition-all duration-200 text-slate-600 hover:text-slateDark hover:bg-white/60">
+                        臺北市衛生局
+                    </button>
+                    <button type="button" data-filter="newtaipei"
+                        class="filter-btn px-3.5 py-1.5 text-xs sm:text-sm font-medium rounded-lg transition-all duration-200 text-slate-600 hover:text-slateDark hover:bg-white/60">
+                        新北市衛生局
+                    </button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- 主要內容區 -->
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
+
+        <!-- 頂部 4 張核心 KPI 指標卡 -->
+        <section aria-label="核心統計指標" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+            <!-- KPI 1: 總違規案件數 -->
+            <div id="kpi-card-total"
+                class="kpi-card bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm hover:shadow-md transition-all duration-200">
+                <div class="flex items-center justify-between">
+                    <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">總違規案件數</p>
+                    <span class="w-2.5 h-2.5 rounded-full bg-brandBlue"></span>
+                </div>
+                <div class="mt-3 flex items-baseline gap-2">
+                    <span id="kpi-total-value" class="text-3xl font-bold text-slateDark tabular-nums">2,022</span>
+                    <span class="text-sm font-medium text-slate-500">筆</span>
+                </div>
+                <p id="kpi-total-sub" class="mt-2 text-xs text-slate-500">2024-01-02 ~ 2026-12-16</p>
+            </div>
+
+            <!-- KPI 2: 衛生福利部食品藥物管理署 -->
+            <div id="kpi-card-tfda"
+                class="kpi-card bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm hover:shadow-md transition-all duration-200">
+                <div class="flex items-center justify-between">
+                    <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">食藥署（邊境查驗）</p>
+                    <span class="w-2.5 h-2.5 rounded-full bg-brandBlue"></span>
+                </div>
+                <div class="mt-3 flex items-baseline gap-2">
+                    <span class="text-3xl font-bold text-slateDark tabular-nums">1,833</span>
+                    <span class="text-sm font-medium text-brandBlue">90.7%</span>
+                </div>
+                <p class="mt-2 text-xs text-slate-500">主要涵蓋邊境進口食品查驗</p>
+            </div>
+
+            <!-- KPI 3: 雙北衛生局地方抽驗 -->
+            <div id="kpi-card-local"
+                class="kpi-card bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm hover:shadow-md transition-all duration-200">
+                <div class="flex items-center justify-between">
+                    <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">雙北衛生局地方抽驗</p>
+                    <span class="w-2.5 h-2.5 rounded-full bg-brandTeal"></span>
+                </div>
+                <div class="mt-3 flex items-baseline gap-2">
+                    <span id="kpi-local-value" class="text-3xl font-bold text-slateDark tabular-nums">189</span>
+                    <span id="kpi-local-pct" class="text-sm font-medium text-brandTeal">9.3%</span>
+                </div>
+                <p id="kpi-local-sub" class="mt-2 text-xs text-slate-500">臺北市 116 筆 / 新北市 73 筆</p>
+            </div>
+
+            <!-- KPI 4: 農藥殘留案件數 -->
+            <div id="kpi-card-pesticide"
+                class="kpi-card bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm hover:shadow-md transition-all duration-200">
+                <div class="flex items-center justify-between">
+                    <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">農藥殘留案件數</p>
+                    <span class="w-2.5 h-2.5 rounded-full bg-brandRose"></span>
+                </div>
+                <div class="mt-3 flex items-baseline gap-2">
+                    <span class="text-3xl font-bold text-slateDark tabular-nums">1,167</span>
+                    <span class="text-sm font-medium text-brandRose">57.7%</span>
+                </div>
+                <p class="mt-2 text-xs text-slate-500">佔整體違規原因過半數</p>
+            </div>
+        </section>
+
+        <!-- 6 張互動式圖表（響應式 2 欄網格排版） -->
+        <section aria-label="視覺化分析圖表" class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+
+            <!-- 圖表 1: 年度案件趨勢堆疊長條圖 -->
+            <article class="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-sm flex flex-col">
+                <div class="mb-4">
+                    <h2 class="text-base sm:text-lg font-bold text-slateDark">1. 年度案件趨勢（各機關分布）</h2>
+                    <p class="text-xs text-slate-500 mt-1">2024–2026 年違規公告數逐年下降，邊境查驗為主要來源</p>
+                </div>
+                <div class="relative w-full h-72 sm:h-80 flex-grow">
+                    <canvas id="yearlyTrendChart"></canvas>
+                </div>
+            </article>
+
+            <!-- 圖表 2: 通報機關佔比環圈圖 -->
+            <article class="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-sm flex flex-col">
+                <div class="mb-4">
+                    <h2 class="text-base sm:text-lg font-bold text-slateDark">2. 通報機關佔比分布</h2>
+                    <p class="text-xs text-slate-500 mt-1">食藥署邊境查驗佔 90.7%，雙北地方抽驗合計佔 9.3%</p>
+                </div>
+                <div class="relative w-full h-72 sm:h-80 flex-grow flex items-center justify-center">
+                    <canvas id="agencyShareChart"></canvas>
+                </div>
+            </article>
+
+            <!-- 圖表 3: 主要違規類型橫向長條圖 -->
+            <article class="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-sm flex flex-col">
+                <div class="mb-4">
+                    <h2 class="text-base sm:text-lg font-bold text-slateDark">3. 主要違規類型排行（Top 10）</h2>
+                    <p class="text-xs text-slate-500 mt-1">農藥殘留高居首位，其次為食品添加物與重金屬</p>
+                </div>
+                <div class="relative w-full h-80 flex-grow">
+                    <canvas id="violationTypeChart"></canvas>
+                </div>
+            </article>
+
+            <!-- 圖表 4: 原產地國家／地區前 10 名 -->
+            <article class="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-sm flex flex-col">
+                <div class="mb-4">
+                    <h2 class="text-base sm:text-lg font-bold text-slateDark">4. 原產地國家／地區排行（Top 10）</h2>
+                    <p class="text-xs text-slate-500 mt-1">不含未標示或國內產品；集中於中國大陸、日本及東南亞國家</p>
+                </div>
+                <div class="relative w-full h-80 flex-grow">
+                    <canvas id="originCountryChart"></canvas>
+                </div>
+            </article>
+
+            <!-- 圖表 5: 進口商所在縣市分布 -->
+            <article class="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-sm flex flex-col">
+                <div class="mb-4">
+                    <h2 class="text-base sm:text-lg font-bold text-slateDark">5. 進口商所在縣市分布（Top 10）</h2>
+                    <p class="text-xs text-slate-500 mt-1">不含無進口商地址資料；雙北兩市合計達 971 筆</p>
+                </div>
+                <div class="relative w-full h-80 flex-grow">
+                    <canvas id="importerCityChart"></canvas>
+                </div>
+            </article>
+
+            <!-- 圖表 6: 高頻違規品項排行 -->
+            <article class="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-sm flex flex-col">
+                <div class="mb-4">
+                    <h2 class="text-base sm:text-lg font-bold text-slateDark">6. 高頻違規品項排行（Top 12）</h2>
+                    <p class="text-xs text-slate-500 mt-1">生鮮水果（草莓、榴槤、金柑）與香辛料為高風險品項</p>
+                </div>
+                <div class="relative w-full h-80 flex-grow">
+                    <canvas id="topProductsChart"></canvas>
+                </div>
+            </article>
+
+        </section>
+
+        <!-- 重點分析洞察卡片 -->
+        <section aria-label="重點分析洞察" class="bg-white rounded-2xl p-6 sm:p-8 border border-slate-200/80 shadow-sm">
+            <div class="flex items-center gap-2.5 mb-5">
+                <span class="w-1.5 h-6 bg-brandBlue rounded-full"></span>
+                <h2 class="text-lg font-bold text-slateDark">重點分析洞察</h2>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+                <div class="p-4 rounded-xl bg-slate-50 border border-slate-100">
+                    <h3 class="text-sm font-bold text-brandBlue mb-1.5">整體案件逐年下降</h3>
+                    <p class="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                        公告總數由 2024 年的 <strong>817 筆</strong> 下降至 2025 年的 <strong>650 筆</strong>（-20.4%），2026 年進一步降至
+                        <strong>555 筆</strong>（-14.6%），顯示邊境管制與源頭抽驗具明顯收斂效果。
+                    </p>
+                </div>
+                <div class="p-4 rounded-xl bg-slate-50 border border-slate-100">
+                    <h3 class="text-sm font-bold text-brandRose mb-1.5">農藥殘留佔比過半</h3>
+                    <p class="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                        農藥殘留共 <strong>1,167 筆（57.7%）</strong>，為最主要的違規原因；其次為食品添加物（300 筆）與重金屬（198 筆），前三大類型合計超過整體的
+                        <strong>82%</strong>。
+                    </p>
+                </div>
+                <div class="p-4 rounded-xl bg-slate-50 border border-slate-100">
+                    <h3 class="text-sm font-bold text-brandAmber mb-1.5">邊境高風險來源與品項</h3>
+                    <p class="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                        原產地前五名依序為<strong>中國大陸（346）、日本（306）、越南（239）、印尼（175）與美國（112）</strong>；生鮮水果（草莓、榴槤、金柑）與香辛料（辣椒粉、薑黃粉）最常出現違規。
+                    </p>
+                </div>
+                <div class="p-4 rounded-xl bg-slate-50 border border-slate-100">
+                    <h3 class="text-sm font-bold text-brandTeal mb-1.5">進口商高度集中雙北</h3>
+                    <p class="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                        在有登記地址的進口商中，<strong>臺北市（525 筆）</strong>與<strong>新北市（446 筆）</strong>遙遙領先其他縣市，其次為高雄市（241
+                        筆）與桃園市（139 筆），呈現高度集中特性。
+                    </p>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- 頁尾 -->
+    <footer class="border-t border-slate-200 bg-white mt-12">
+        <div
+            class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500">
+            <p>資料來源：衛生福利部食品藥物管理署、臺北市政府衛生局、新北市政府衛生局公開抽驗紀錄</p>
+            <p>統計區間：2024-01-02 至 2026-12-16 ｜ 總筆數：2,022 筆</p>
+        </div>
+    </footer>
+
+    <!-- 圖表與互動邏輯腳本 -->
+    <script>
+        // 設定全域字體與預設樣式
+        Chart.defaults.font.family = "'Inter', 'Noto Sans TC', sans-serif";
+        Chart.defaults.color = '#475569';
+        Chart.defaults.plugins.tooltip.backgroundColor = 'rgba(30, 41, 59, 0.92)';
+        Chart.defaults.plugins.tooltip.padding = 10;
+        Chart.defaults.plugins.tooltip.cornerRadius = 8;
+
+        // 色票定義
+        const COLORS = {
+            blue: '#2563eb',
+            teal: '#0d9488',
+            amber: '#d97706',
+            rose: '#e11d48',
+            slate: '#64748b',
+            muted: 'rgba(148, 163, 184, 0.25)'
+        };
+
+        // 儲存所有 Chart 實例以便動態更新
+        let yearlyChart, agencyChart;
+
+        // 初始化圖表
+        window.addEventListener('DOMContentLoaded', () => {
+            initYearlyTrendChart();
+            initAgencyShareChart();
+            initViolationTypeChart();
+            initOriginCountryChart();
+            initImporterCityChart();
+            initTopProductsChart();
+            setupFilterButtons();
+        });
+
+        // 1. 年度案件趨勢堆疊長條圖
+        function initYearlyTrendChart() {
+            const ctx = document.getElementById('yearlyTrendChart').getContext('2d');
+            yearlyChart = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: ['2024 年', '2025 年', '2026 年'],
+                    datasets: [
+                        {
+                            label: '食藥署（邊境查驗）',
+                            data: [755, 597, 481],
+                            backgroundColor: COLORS.blue,
+                            borderRadius: 4,
+                            stack: 'total'
+                        },
+                        {
+                            label: '臺北市政府衛生局',
+                            data: [37, 34, 45],
+                            backgroundColor: COLORS.teal,
+                            borderRadius: 4,
+                            stack: 'total'
+                        },
+                        {
+                            label: '新北市政府衛生局',
+                            data: [25, 19, 29],
+                            backgroundColor: COLORS.amber,
+                            borderRadius: 4,
+                            stack: 'total'
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    interaction: { mode: 'index', intersect: false },
+                    scales: {
+                        x: { stacked: true, grid: { display: false } },
+                        y: {
+                            stacked: true,
+                            beginAtZero: true,
+                            grid: { color: '#f1f5f9' },
+                            title: { display: true, text: '案件數（筆）', font: { size: 11 } }
+                        }
+                    },
+                    plugins: {
+                        legend: { position: 'bottom', labels: { usePointStyle: true, padding: 16 } },
+                        tooltip: {
+                            callbacks: {
+                                footer: (items) => {
+                                    const sum = items.reduce((a, b) => a + b.parsed.y, 0);
+                                    return `年度合計：${sum.toLocaleString()} 筆`;
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        // 2. 通報機關佔比環圈圖
+        function initAgencyShareChart() {
+            const ctx = document.getElementById('agencyShareChart').getContext('2d');
+            agencyChart = new Chart(ctx, {
+                type: 'doughnut',
+                data: {
+                    labels: ['衛生福利部食品藥物管理署', '臺北市政府衛生局', '新北市政府衛生局'],
+                    datasets: [{
+                        data: [1833, 116, 73],
+                        backgroundColor: [COLORS.blue, COLORS.teal, COLORS.amber],
+                        borderWidth: 2,
+                        borderColor: '#ffffff',
+                        hoverOffset: 8
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    cutout: '64%',
+                    plugins: {
+                        legend: { position: 'bottom', labels: { usePointStyle: true, padding: 16 } },
+                        tooltip: {
+                            callbacks: {
+                                label: (context) => {
+                                    const val = context.parsed;
+                                    const pct = ((val / 2022) * 100).toFixed(1);
+                                    return ` ${val.toLocaleString()} 筆 (${pct}%)`;
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        // 3. 主要違規類型橫向長條圖（Top 10）
+        function initViolationTypeChart() {
+            const ctx = document.getElementById('violationTypeChart').getContext('2d');
+            const labels = ['農藥殘留', '食品添加物', '重金屬', '非法添加物', '其他衛生違規', '真菌毒素', '微生物', '動物用藥', '污染物與毒素', '污染物（苯駢芘）'];
+            const values = [1167, 300, 198, 91, 47, 32, 30, 27, 27, 19];
+
+            new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels,
+                    datasets: [{
+                        label: '案件數',
+                        data: values,
+                        backgroundColor: values.map((_, i) => i === 0 ? COLORS.rose : i < 3 ? COLORS.blue : '#60a5fa'),
+                        borderRadius: 6
+                    }]
+                },
+                options: {
+                    indexAxis: 'y',
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        x: { beginAtZero: true, grid: { color: '#f1f5f9' } },
+                        y: { grid: { display: false } }
+                    },
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            callbacks: {
+                                label: (ctx) => {
+                                    const pct = ((ctx.parsed.x / 2022) * 100).toFixed(1);
+                                    return ` ${ctx.parsed.x.toLocaleString()} 筆 (${pct}%)`;
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        // 4. 原產地國家／地區前 10 名長條圖
+        function initOriginCountryChart() {
+            const ctx = document.getElementById('originCountryChart').getContext('2d');
+            new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: ['中國大陸', '日本', '越南', '印尼', '美國', '印度', '泰國', '韓國', '法國', '馬來西亞'],
+                    datasets: [{
+                        label: '案件數',
+                        data: [346, 306, 239, 175, 112, 95, 94, 72, 53, 38],
+                        backgroundColor: COLORS.amber,
+                        borderRadius: 6
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        x: { grid: { display: false } },
+                        y: { beginAtZero: true, grid: { color: '#f1f5f9' } }
+                    },
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: { callbacks: { label: (ctx) => ` ${ctx.parsed.y.toLocaleString()} 筆` } }
+                    }
+                }
+            });
+        }
+
+        // 5. 進口商所在縣市分布長條圖（Top 10）
+        function initImporterCityChart() {
+            const ctx = document.getElementById('importerCityChart').getContext('2d');
+            new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: ['臺北市', '新北市', '高雄市', '桃園市', '臺中市', '臺南市', '雲林縣', '彰化縣', '屏東縣', '嘉義縣'],
+                    datasets: [{
+                        label: '案件數',
+                        data: [525, 446, 241, 139, 137, 72, 65, 57, 23, 19],
+                        backgroundColor: COLORS.teal,
+                        borderRadius: 6
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        x: { grid: { display: false } },
+                        y: { beginAtZero: true, grid: { color: '#f1f5f9' } }
+                    },
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: { callbacks: { label: (ctx) => ` ${ctx.parsed.y.toLocaleString()} 筆` } }
+                    }
+                }
+            });
+        }
+
+        // 6. 高頻違規品項排行橫向長條圖（Top 12）
+        function initTopProductsChart() {
+            const ctx = document.getElementById('topProductsChart').getContext('2d');
+            new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: ['鮮草莓', '鮮榴槤', '辣椒粉', '鮮金柑', '乾酪', '蜜柑', '薑黃粉', '鮮葡萄', '黑胡椒粒', '鮮蜜瓜', '木薯餅', '蘆筍'],
+                    datasets: [{
+                        label: '案件數',
+                        data: [69, 46, 35, 29, 22, 20, 17, 17, 17, 17, 16, 15],
+                        backgroundColor: '#4f46e5',
+                        borderRadius: 6
+                    }]
+                },
+                options: {
+                    indexAxis: 'y',
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        x: { beginAtZero: true, grid: { color: '#f1f5f9' } },
+                        y: { grid: { display: false } }
+                    },
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: { callbacks: { label: (ctx) => ` ${ctx.parsed.x.toLocaleString()} 筆` } }
+                    }
+                }
+            });
+        }
+
+        // 頂部機關篩選按鈕互動邏輯
+        function setupFilterButtons() {
+            const buttons = document.querySelectorAll('.filter-btn');
+            const totalValEl = document.getElementById('kpi-total-value');
+            const totalSubEl = document.getElementById('kpi-total-sub');
+            const cardTfda = document.getElementById('kpi-card-tfda');
+            const cardLocal = document.getElementById('kpi-card-local');
+
+            const filterMeta = {
+                all: { total: '2,022', sub: '2024-01-02 ~ 2026-12-16 (全部機關)', tfdaDim: false, localDim: false },
+                tfda: { total: '1,833', sub: '佔整體 90.7% (2024:755 / 2025:597 / 2026:481)', tfdaDim: false, localDim: true },
+                taipei: { total: '116', sub: '佔整體 5.7% (2024:37 / 2025:34 / 2026:45)', tfdaDim: true, localDim: false },
+                newtaipei: { total: '73', sub: '佔整體 3.6% (2024:25 / 2025:19 / 2026:29)', tfdaDim: true, localDim: false }
+            };
+
+            buttons.forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const filter = btn.dataset.filter;
+
+                    // 切換按鈕樣式
+                    buttons.forEach(b => {
+                        b.classList.remove('bg-white', 'text-brandBlue', 'shadow-sm', 'active');
+                        b.classList.add('text-slate-600');
+                    });
+                    btn.classList.add('bg-white', 'text-brandBlue', 'shadow-sm', 'active');
+                    btn.classList.remove('text-slate-600');
+
+                    // 更新 KPI 焦點數字與提示
+                    const meta = filterMeta[filter];
+                    totalValEl.textContent = meta.total;
+                    totalSubEl.textContent = meta.sub;
+                    cardTfda.style.opacity = meta.tfdaDim ? '0.45' : '1';
+                    cardLocal.style.opacity = meta.localDim ? '0.45' : '1';
+
+                    // 更新年度趨勢長條圖高亮顏色
+                    yearlyChart.data.datasets[0].backgroundColor = (filter === 'all' || filter === 'tfda') ? COLORS.blue : COLORS.muted;
+                    yearlyChart.data.datasets[1].backgroundColor = (filter === 'all' || filter === 'taipei') ? COLORS.teal : COLORS.muted;
+                    yearlyChart.data.datasets[2].backgroundColor = (filter === 'all' || filter === 'newtaipei') ? COLORS.amber : COLORS.muted;
+                    yearlyChart.update();
+
+                    // 更新機關佔比環圈圖高亮顏色
+                    agencyChart.data.datasets[0].backgroundColor = [
+                        (filter === 'all' || filter === 'tfda') ? COLORS.blue : COLORS.muted,
+                        (filter === 'all' || filter === 'taipei') ? COLORS.teal : COLORS.muted,
+                        (filter === 'all' || filter === 'newtaipei') ? COLORS.amber : COLORS.muted
+                    ];
+                    agencyChart.update();
+                });
+            });
+        }
+
+        const API = "http://127.0.0.1:8000";
+
+        async function loadDashboard() {
+            try {
+                const responses = await Promise.all([
+                    fetch(`${API}/food/violations`),
+                    fetch(`${API}/food/categories`),
+                    fetch(`${API}/food/trend`)
+                ]);
+
+                if (responses.some(r => !r.ok)) {
+                    throw new Error("API 查詢失敗");
+                }
+
+                const [violations, categories, trend] =
+                    await Promise.all(
+                        responses.map(r => r.json())
+                    );
+
+                console.log("公告查詢", violations);
+                console.log("類別統計", categories);
+                console.log("每月趨勢", trend);
+                document.getElementById("kpi-total-value")
+                    .textContent = violations.total.toLocaleString();
+            } catch (error) {
+                console.error("API 串接失敗", error);
+            }
+        }
+
+        window.addEventListener(
+            "DOMContentLoaded", loadDashboard
+        );
+    </script>
+</body>
+
+</html>

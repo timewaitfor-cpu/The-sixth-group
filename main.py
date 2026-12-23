@@ -7,6 +7,19 @@ from pathlib import Path
 from fastapi import FastAPI, Depends, HTTPException, Query
 
 app = FastAPI(title="食安公告 API")
+
+from fastapi.middleware.cors import CORSMiddleware
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        "http://127.0.0.1:5500",
+        "http://localhost:5500"
+    ],
+    allow_methods=["GET"],
+    allow_headers=["*"],
+)
+
 DATA = Path(__file__).with_name("food_safety_cases_unified.csv")
 
 
