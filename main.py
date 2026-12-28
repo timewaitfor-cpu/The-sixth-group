@@ -1,81 +1,264 @@
-import csv
-import hashlib
+
+import requests
 import json
-from collections import Counter
-from datetime import date
+import hashlib
+import pandas as pd
+
 from pathlib import Path
-from fastapi import FastAPI, Depends, HTTPException, Query
+from datetime import datetime
 
-app = FastAPI(title="食安公告 API")
-DATA = Path(__file__).with_name("food_safety_cases_unified.csv")
+# =====================================
+# Tom - TFDA 食品不符合資料蒐集
+# =====================================
 
+API_URL = "https://data.fda.gov.tw/data/opendata/export/52/json"
 
-def labels(row):
-    return dict.fromkeys(x.strip() for x in row["violation_type"].split("、") if x.strip())
+YEARS = [2024, 2025, 2026]
 
+BASE = Path(__file__).parent
 
-def filtered(q: str = "", region: str = "", category: str = "",
-             start_date: date | None = None, end_date: date | None = None):
-    if start_date and end_date and start_date > end_date:
-        raise HTTPException(422, "開始日期不得晚於結束日期")
-    keyword = q.strip().casefold()
-    area = region.strip().replace("台", "臺")
-    with DATA.open(encoding="utf-8-sig", newline="") as f:
-        rows = [
-            r for r in csv.DictReader(f)
-            if (not area or area == r["region"].replace("台", "臺"))
-            and (not category or category in labels(r))
-            and (not start_date or r["announcement_date"] >= start_date.isoformat())
-            and (not end_date or r["announcement_date"] <= end_date.isoformat())
-            and (not keyword or any(keyword in r[k].casefold()
-                                    for k in ("title", "content", "violation_type", "agency")))
-        ]
-    return sorted(rows, key=lambda r: (r["announcement_date"], r["case_id"]), reverse=True)
+RAW_DIR = BASE / "data/raw"
+PROCESSED_DIR = BASE / "data/processed"
+REPORT_DIR = BASE / "data/reports"
+
+for folder in [RAW_DIR, PROCESSED_DIR, REPORT_DIR]:
+    folder.mkdir(parents=True, exist_ok=True)
 
 
-@app.get("/food/violations", summary="搜尋食品公告，依公告日期由新到舊排列")
-def violations(page: int = Query(1, ge=1), size: int = Query(20, ge=1, le=100),
-               rows=Depends(filtered)):
-    offset = (page - 1) * size
-    return dict(total=len(rows), page=page, size=size, items=rows[offset:offset + size])
+def download_data():
+
+    response = requests.get(
+        API_URL,
+        timeout=120,
+        headers={"User-Agent": "Tom-TFDA-Research/1.0"}
+    )
+
+    response.raise_for_status()
+
+    data = response.json()
+
+    if not isinstance(data, list):
+        raise ValueError("API 回傳格式不是 JSON 陣列")
+
+    # 保存原始資料，不修改
+    raw_file = RAW_DIR / "tfda_unqualified_raw.json"
+
+    raw_file.write_text(
+        json.dumps(data, ensure_ascii=False, indent=2),
+        encoding="utf-8"
+    )
+
+    print("原始 JSON 下載成功")
+    print("原始資料筆數：", len(data))
+
+    return data
 
 
-@app.get("/food/categories", summary="統計違規類型，每則公告在同一類最多計一次")
-def categories(rows=Depends(filtered)):
-    counts = Counter(label for r in rows for label in labels(r))
-    return dict(total=len(rows), categories=dict(counts.most_common()))
+def create_source_id(row):
+
+    # 沒有官方案件編號時，建立來源資料指紋
+    content = json.dumps(
+        row,
+        ensure_ascii=False,
+        sort_keys=True
+    )
+
+    return hashlib.sha256(
+        content.encode("utf-8")
+    ).hexdigest()
 
 
-@app.get("/food/trend", summary="每月公告數及更新提醒")
-def trend(version: str | None = Query(None, pattern="^[a-f0-9]{64}$",
-                                      description="上次相同查詢回傳的版本碼"),
-          rows=Depends(filtered)):
-    counts = Counter(r["announcement_date"][:7] for r in rows)
-    monthly = []
-    if counts:
-        year, month = map(int, min(counts).split("-"))
-        last = max(counts)
-        while (key := f"{year:04}-{month:02}") <= last:
-            monthly.append(dict(month=key, count=counts[key]))
-            year, month = year + month // 12, month % 12 + 1
-    data = json.dumps(rows, ensure_ascii=False, sort_keys=True).encode()
-    current = hashlib.sha256(data).hexdigest()
-    changed = version is not None and version != current
-    return dict(total=len(rows), monthly=monthly, version=current, has_updates=changed,
-                latest_date=rows[0]["announcement_date"] if rows else None,
-                reminder="符合條件的食安公告已更新，請重新查詢。" if changed else None)
+def clean_data(data):
+    # 1. 先針對原始資料每筆 dict 算出指紋，避免被後續新增欄位影響
+    source_ids = [create_source_id(record) for record in data]
 
-from fastapi.responses import FileResponse
-from fastapi.middleware.cors import CORSMiddleware
+    df = pd.DataFrame(data)
+    df["來源識別碼"] = source_ids
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["http://localhost:5500", "http://127.0.0.1:5500", "http://10.167.215.16:5500"],
-    allow_methods=["GET"],
-)
+    # 2. 轉換發布日期並篩選 2024-2026
+    df["發布日期_標準化"] = pd.to_datetime(
+        df["發布日期"],
+        errors="coerce"
+    )
+
+    df = df[
+        df["發布日期_標準化"].dt.year.isin(YEARS)
+    ].copy()
+
+    # 3. 最後再標記資料來源
+    df["資料來源"] = "TFDA"
+    df["資料集名稱"] = "不符合食品資訊資料集"
+    df["資料集編號"] = "6133"
+
+    return df
 
 
-@app.get("/", include_in_schema=False)
-@app.get("/code_artifact.html", include_in_schema=False)
-def dashboard():
-    return FileResponse(DATA.with_name("code_artifact.html"))
+def validate_data(df):
+
+    report = {}
+
+    report["total_records"] = len(df)
+
+    report["yearly_records"] = (
+        df["發布日期_標準化"]
+        .dt.year.value_counts()
+        .sort_index()
+        .to_dict()
+    )
+
+    report["missing_values"] = (
+        df.isna().sum().to_dict()
+    )
+
+    report["duplicate_source_ids"] = int(
+        df["來源識別碼"].duplicated().sum()
+    )
+
+    report["invalid_dates"] = int(
+        df["發布日期_標準化"].isna().sum()
+    )
+
+    report["sample_records"] = (
+        df.head(10)
+        .fillna("")
+        .to_dict(orient="records")
+    )
+
+    return report
+
+
+
+def main():
+
+    print("開始下載食藥署資料...")
+
+    raw_data = download_data()
+
+    print("原始資料筆數：", len(raw_data))
+
+    df = clean_data(raw_data)
+
+    # 台灣時區蒐集時間
+    from datetime import datetime, timezone, timedelta
+
+    collected_at = datetime.now(
+        timezone(timedelta(hours=8))
+    ).isoformat(timespec="seconds")
+
+    # 建立正式 12 欄資料
+    final_df = pd.DataFrame({
+        "case_id": df["來源識別碼"],
+        "batch_id": "",
+        "agency": "衛生福利部食品藥物管理署",
+        "region": df["產地"],
+        "announcement_date": df["發布日期_標準化"].dt.strftime("%Y-%m-%d"),
+        "announcement_type": "不符合食品資訊",
+        "title": df["主旨"],
+        "violation_type": df["原因"],
+        "content": df.apply(
+            lambda row: "\n".join(
+                f"{name}：{row[name]}"
+                for name in [
+                    "進口商名稱",
+                    "進口商地址",
+                    "檢驗方法",
+                    "不合格原因暨檢出量詳細說明",
+                    "法規限量標準",
+                    "處置情形",
+                    "報驗受理日期",
+                    "製造廠或出口商名稱",
+                    "牌名",
+                    "重量",
+                    "貨品分類號列"
+                ]
+                if pd.notna(row[name])
+                and str(row[name]).strip()
+            ),
+            axis=1
+        ),
+        "source_url": API_URL,
+        "attachment_url": df["附圖"],
+        "collected_at": collected_at
+    })
+
+    # 固定欄位順序
+    fields = [
+        "case_id",
+        "batch_id",
+        "agency",
+        "region",
+        "announcement_date",
+        "announcement_type",
+        "title",
+        "violation_type",
+        "content",
+        "source_url",
+        "attachment_url",
+        "collected_at"
+    ]
+
+    final_df = final_df[fields]
+
+    # 空字串及空值統計
+    missing_report = {}
+
+    for column in fields:
+        missing_report[column] = int(
+            (
+                final_df[column].isna()
+                | final_df[column].astype(str).str.strip().eq("")
+            ).sum()
+        )
+
+    # 輸出正式 CSV
+    output_file = (
+        PROCESSED_DIR / "tfda_2024_2026.csv"
+    )
+
+    final_df.to_csv(
+        output_file,
+        index=False,
+        encoding="utf-8-sig"
+    )
+
+    # 驗證報告
+    report = {
+        "source": API_URL,
+        "total_records": len(final_df),
+        "column_count": len(final_df.columns),
+        "columns": fields,
+        "yearly_records": (
+            final_df["announcement_date"]
+            .str[:4]
+            .value_counts()
+            .sort_index()
+            .to_dict()
+        ),
+        "duplicate_case_id": int(
+            final_df["case_id"].duplicated().sum()
+        ),
+        "missing_values_including_empty": missing_report,
+        "collected_at": collected_at
+    }
+
+    report_file = REPORT_DIR / "validation_12_columns.json"
+
+    report_file.write_text(
+        json.dumps(
+            report,
+            ensure_ascii=False,
+            indent=2
+        ),
+        encoding="utf-8"
+    )
+
+    print("\n===== 正式 12 欄轉換完成 =====")
+    print("資料筆數：", len(final_df))
+    print("欄位數量：", len(final_df.columns))
+    print("年度統計：", report["yearly_records"])
+    print("重複識別碼：", report["duplicate_case_id"])
+    print("各欄位空值：", missing_report)
+    print("輸出檔案：", output_file)
+
+if __name__ == "__main__":
+    main()

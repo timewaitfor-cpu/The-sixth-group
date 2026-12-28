@@ -1,0 +1,40 @@
+{
+  "source": "https://data.fda.gov.tw/data/opendata/export/52/json",
+  "total_records": 2005,
+  "column_count": 12,
+  "columns": [
+    "case_id",
+    "batch_id",
+    "agency",
+    "region",
+    "announcement_date",
+    "announcement_type",
+    "title",
+    "violation_type",
+    "content",
+    "source_url",
+    "attachment_url",
+    "collected_at"
+  ],
+  "yearly_records": {
+    "2024": 835,
+    "2025": 635,
+    "2026": 535
+  },
+  "duplicate_case_id": 0,
+  "missing_values_including_empty": {
+    "case_id": 0,
+    "batch_id": 2005,
+    "agency": 0,
+    "region": 0,
+    "announcement_date": 0,
+    "announcement_type": 0,
+    "title": 0,
+    "violation_type": 0,
+    "content": 0,
+    "source_url": 0,
+    "attachment_url": 0,
+    "collected_at": 0
+  },
+  "collected_at": "2026-12-16T15:22:17+08:00"
+}

@@ -1,0 +1,25 @@
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# 原始資料及中間檔案
+data/raw/
+data/processed/*interim.csv
+
+# 本機備份
+*.bak
+*.log
+
+# 編輯器
+.vscode/
+
+.env
+.env.*
+!.env.example
+__pycache__/
+*.pyc
+.venv/
+venv/
