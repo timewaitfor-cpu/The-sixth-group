@@ -38,7 +38,120 @@
 
 <body class="bg-surfaceBg text-slateDark font-sans antialiased selection:bg-brandBlue selection:text-white">
 
-    <!-- 頂部導覽列與機關篩選器 -->
+    <style>
+#lookup{background:white;padding:22px;border:1px solid #dee6ef;border-radius:18px;color:#1e293b}
+#lookup h2{font-size:21px;font-weight:700}
+#lookup form,#lookup nav{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin:14px 0}
+#lookup label{font-size:13px;flex:1;min-width:145px}
+#lookup input,#lookup select,#lookup button{display:block;border:1px solid #cbd5e1;border-radius:9px;padding:8px;font-size:14px;height:40px;background:white;color:#334155}
+#lookup input,#lookup select{width:100%;margin-top:5px}
+#lookup button{cursor:pointer;padding:0 16px}
+#lookup button[type=submit]{background:#2563eb;color:white}
+#lookup button:disabled{opacity:.45;cursor:default}
+#lookup details{padding:14px 0;border-top:1px solid #e2e8f0;overflow-wrap:anywhere}
+#lookup summary{cursor:pointer;font-weight:600}
+#lookup small{display:block;color:#526680;margin:5px 0}
+#lookup a,#status{color:#1d4ed8}
+#lookup article{background:#f8fafc;padding:15px;border-radius:12px;min-width:0}
+#lookup h3{font-weight:700;margin-bottom:8px}
+#lookup progress{width:100%;accent-color:#0d9488}
+#metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr));gap:15px;margin:16px 0}
+#alert{color:#b45309}
+</style>
+<section id="lookup">
+<h2>食品公告搜尋</h2>
+<form id="filters">
+<label style="flex:2">關鍵字<input name="q" placeholder="例如：草莓、農藥"></label>
+<label>地區<select name="region"><option value="">全部地區</option><option>全國(邊境查驗)</option><option>臺北市</option><option>新北市</option></select></label>
+<label>違規類型<select id="cats" name="category"><option value="">全部類型</option></select></label>
+<label>開始日期<input type="date" name="start_date"></label>
+<label>結束日期<input type="date" name="end_date"></label>
+<button type="submit">搜尋</button><button type="reset">清除</button>
+</form>
+<p id="status" role="status"></p>
+<p id="alert" role="alert"></p>
+<div id="metrics"></div>
+<div id="results"></div>
+<nav><button id="prev">上一頁</button><span id="pages"></span><button id="next">下一頁</button></nav>
+</section>
+<h2 class="font-bold text-lg">歷史資料總覽 <small>以下為原始固定圖表，不隨搜尋更新。上方機關按鈕僅用於歷史總覽。</small></h2>
+<script>
+(()=>{
+const el=id=>document.getElementById(id), form=el('filters')
+const api=location.port==='5500' ? location.protocol+'//'+location.hostname+':8000' : ''
+let query={},page=1,version='',serial=0
+function add(parent,tag,text){
+ const node=document.createElement(tag);node.textContent=text;parent.append(node);return node
+}
+async function get(path,params){
+ const r=await fetch(api+'/food/'+path+'?'+new URLSearchParams(params))
+ if(!r.ok)throw Error(r.status)
+ return r.json()
+}
+function charts(c,t){
+ const box=el('metrics'); box.replaceChildren()
+ if(!t.total)return
+ const left=add(box,'article',''), right=add(box,'article','')
+ add(left,'h3','違規類型前五名')
+ for(const [name,count] of Object.entries(c.categories).slice(0,5)){
+  add(left,'div',name+' · '+count+' 筆')
+  const bar=add(left,'progress','');bar.max=c.total;bar.value=count
+ }
+ add(left,'small','同一公告可能涉及多種類型，各類分開計數。')
+ add(right,'h3','每月公告數')
+ const m=t.monthly,peak=Math.max(1,...m.map(v=>v.count))
+ const pts=m.map((v,i)=>[m.length===1?210:15+i*390/(m.length-1),150-v.count*125/peak])
+ right.insertAdjacentHTML('beforeend','<svg viewBox="0 0 420 170" width="100%" role="img" aria-label="每月公告趨勢"><path d="M15 150H405" stroke="#cbd5e1"/><polyline fill="none" stroke="#2563eb" stroke-width="3" points="'+pts.join(' ')+'"/>'+pts.map(([x,y],i)=>'<circle cx="'+x+'" cy="'+y+'" r="4" fill="#2563eb"><title>'+m[i].month+' · '+m[i].count+' 筆</title></circle>').join('')+'</svg>')
+ add(right,'small',m[0].month+' 至 '+m.at(-1).month+' ｜ 單月最高 '+peak+' 筆')
+ const d=add(right,'details','');add(d,'summary','查看各月筆數')
+ m.forEach(v=>add(d,'div',v.month+'　'+v.count+' 筆'))
+}
+async function load(p=1){
+ const id=++serial
+ version=''; el('alert').textContent='';el('status').textContent='查詢中…'
+ for(const k of ['results','metrics','pages'])el(k).replaceChildren()
+ el('prev').disabled=el('next').disabled=true
+ if(query.start_date && query.end_date && query.start_date>query.end_date){
+ el('status').textContent='開始日期不得晚於結束日期';return}
+ try{
+ const [v,c,t]=await Promise.all([get('violations',{...query,page:p,size:5}),get('categories',query),get('trend',query)])
+ if(id!==serial)return
+ if(!Object.keys(query).length){
+ const cats=el('cats'),old=cats.value
+ cats.replaceChildren(new Option('全部類型',''))
+ Object.keys(c.categories).forEach(k=>cats.add(new Option(k,k)));cats.value=old
+ }
+ page=p;version=t.version
+ el('status').textContent=v.total?'共 '+v.total.toLocaleString()+' 筆 · 最新公告 '+t.latest_date+' · 每分鐘檢查更新':'查無符合條件的公告，請調整搜尋條件。'
+ charts(c,t)
+ for(const r of v.items){
+ const d=add(el('results'),'details',''),s=add(d,'summary',r.title)
+ add(s,'small',[r.announcement_date,r.region,r.violation_type].join(' ｜ '))
+ add(d,'p',r.content).style.whiteSpace='pre-wrap'
+ if(/^https?:\/\//i.test(r.source_url)){
+ const a=add(d,'a','查看原始公告 ↗');a.href=r.source_url;a.target='_blank';a.rel='noopener noreferrer'}
+ }
+ const last=Math.ceil(v.total/5)
+ el('pages').textContent=last?'第 '+p+' / '+last+' 頁':''
+ el('prev').disabled=p<=1;el('next').disabled=p>=last
+ }catch(e){if(id===serial)el('status').textContent='查詢失敗，請確認 FastAPI 已啟動、CSV 位於同一資料夾，並從 8000 埠開啟網頁。'}
+}
+form.onsubmit=e=>{e.preventDefault();query=Object.fromEntries([...new FormData(form)].filter(([,v])=>v));load()}
+form.onreset=()=>{query={};load()}
+el('prev').onclick=()=>load(page-1);el('next').onclick=()=>load(page+1)
+setInterval(async()=>{
+ if(!version)return
+ const id=serial
+ try{const t=await get('trend',{...query,version})
+ if(id!==serial)return
+ el('alert').textContent=t.reminder||''
+ if(t.has_updates)add(el('alert'),'button','重新載入').onclick=()=>load()
+ }catch{if(id===serial)el('alert').textContent='暫時無法檢查更新，稍後會自動重試。'}
+},60000)
+load()
+})()
+</script>
+<!-- 頂部導覽列與機關篩選器 -->
     <header class="sticky top-0 z-30 bg-white/90 backdrop-blur-md border-b border-slate-200/80 shadow-sm">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
             <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
@@ -564,39 +677,4 @@
             });
         }
 
-        const API = "http://10.167.215.16:8000";
-
-        async function loadDashboard() {
-            try {
-                const responses = await Promise.all([
-                    fetch(`${API}/food/violations`),
-                    fetch(`${API}/food/categories`),
-                    fetch(`${API}/food/trend`)
-                ]);
-
-                if (responses.some(r => !r.ok)) {
-                    throw new Error("API 查詢失敗");
-                }
-
-                const [violations, categories, trend] =
-                    await Promise.all(
-                        responses.map(r => r.json())
-                    );
-
-                console.log("公告查詢", violations);
-                console.log("類別統計", categories);
-                console.log("每月趨勢", trend);
-                document.getElementById("kpi-total-value")
-                    .textContent = violations.total.toLocaleString();
-            } catch (error) {
-                console.error("API 串接失敗", error);
-            }
-        }
-
-        window.addEventListener(
-            "DOMContentLoaded", loadDashboard
-        );
-    </script>
-</body>
-
-</html>
+</script></body></html>
